@@ -119,11 +119,9 @@
     <!-- ==================== Navigation Styles ==================== -->
     
     <!-- Navigation Bar Container -->
-    <style name="Widget.PulseCheck.NavigationBar">
+    <style name="Widget.PulseCheck.NavigationBar" parent="Widget.PulseCheck">
         <item name="android:background">@drawable/bg_navigation_bar</item>
         <item name="android:elevation">8dp</item>
-        <item name="android:layout_height">@dimen/nav_bar_height</item>
-        <item name="android:layout_margin">@dimen/nav_bar_margin</item>
     </style>
     
     <!-- Navigation Item Text -->
@@ -133,39 +131,46 @@
     </style>
     
     <!-- ==================== Avatar Styles ==================== -->
-    
+
+    <!-- Base Avatar (needed as parent) -->
+    <style name="Widget.PulseCheck.Avatar">
+        <item name="android:background">@drawable/bg_avatar_circle</item>
+    </style>
+
     <!-- Small Avatar (40dp) -->
-    <style name="Widget.PulseCheck.Avatar.Small">
+    <style name="Widget.PulseCheck.Avatar.Small" parent="Widget.PulseCheck.Avatar">
         <item name="android:layout_width">@dimen/avatar_small</item>
         <item name="android:layout_height">@dimen/avatar_small</item>
-        <item name="android:background">@drawable/bg_avatar_circle</item>
     </style>
     
     <!-- Medium Avatar (64dp) -->
-    <style name="Widget.PulseCheck.Avatar.Medium">
+    <style name="Widget.PulseCheck.Avatar.Medium" parent="Widget.PulseCheck.Avatar">
         <item name="android:layout_width">@dimen/avatar_medium</item>
         <item name="android:layout_height">@dimen/avatar_medium</item>
-        <item name="android:background">@drawable/bg_avatar_circle</item>
     </style>
     
     <!-- Large Avatar (120dp) -->
-    <style name="Widget.PulseCheck.Avatar.Large">
+    <style name="Widget.PulseCheck.Avatar.Large" parent="Widget.PulseCheck.Avatar">
         <item name="android:layout_width">@dimen/avatar_large</item>
         <item name="android:layout_height">@dimen/avatar_large</item>
         <item name="android:background">@drawable/bg_avatar_profile</item>
     </style>
     
     <!-- ==================== Special Components ==================== -->
-    
+
+    <!-- Base Widget.PulseCheck needed as parent -->
+    <style name="Widget.PulseCheck" parent="android:Widget">
+    </style>
+
     <!-- SOS Heart Button -->
-    <style name="Widget.PulseCheck.SOSButton">
+    <style name="Widget.PulseCheck.SOSButton" parent="Widget.PulseCheck">
         <item name="android:layout_width">@dimen/sos_button_size</item>
         <item name="android:layout_height">@dimen/sos_button_size</item>
         <item name="android:background">@drawable/bg_sos_button</item>
     </style>
     
     <!-- Search Bar -->
-    <style name="Widget.PulseCheck.SearchBar">
+    <style name="Widget.PulseCheck.SearchBar" parent="Widget.PulseCheck">
         <item name="android:background">@drawable/bg_search_bar</item>
         <item name="android:minHeight">@dimen/search_bar_height</item>
         <item name="android:paddingStart">@dimen/input_padding_horizontal</item>
@@ -173,7 +178,7 @@
     </style>
     
     <!-- Contact Carousel Container -->
-    <style name="Widget.PulseCheck.ContactCarousel">
+    <style name="Widget.PulseCheck.ContactCarousel" parent="Widget.PulseCheck">
         <item name="android:background">@drawable/bg_contact_carousel</item>
         <item name="android:minHeight">@dimen/carousel_height</item>
         <item name="android:padding">@dimen/carousel_padding</item>

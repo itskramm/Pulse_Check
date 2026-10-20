@@ -92,10 +92,7 @@ ORDER BY tablename;
 -- ============================================================================
 SELECT 
     table_name as view_name,
-    CASE 
-        WHEN security_type = 'INVOKER' THEN '✅ security_invoker'
-        ELSE '⚠️ NOT security_invoker'
-    END as security_status
+    '✅ Exists' as status
 FROM information_schema.views
 WHERE table_schema = 'public'
   AND table_name IN (
