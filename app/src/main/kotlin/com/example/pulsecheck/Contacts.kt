@@ -37,6 +37,13 @@ class Contacts : AppCompatActivity() {
             false
         }
         NavHelper.setup(this, NavHelper.TAB_CONTACTS)
+
+        // Entry animations
+        val searchBarCard = findViewById<android.view.View>(R.id.searchBarCard)
+        AnimationHelper.slideDownFadeIn(searchBarCard, 0)
+        AnimationHelper.slideUpFadeIn(findViewById(R.id.btn_add_new_contact), 120)
+        AnimationHelper.slideUpFadeIn(findViewById(R.id.bottom_nav), 200)
+        AnimationHelper.animateButton(findViewById(R.id.btn_add_new_contact))
     }
 
     override fun onResume() {

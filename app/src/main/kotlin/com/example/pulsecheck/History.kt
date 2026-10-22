@@ -40,6 +40,11 @@ class History : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_clear_history)?.setOnClickListener { confirmClearHistory() }
         findViewById<TextView>(R.id.btn_export_history)?.setOnClickListener { exportHistory() }
         NavHelper.setup(this, NavHelper.TAB_HISTORY)
+
+        // Entry animations
+        AnimationHelper.slideDownFadeIn(findViewById(R.id.tv_title_history), 0)
+        AnimationHelper.slideUpFadeIn(findViewById(R.id.history_card), 100)
+        AnimationHelper.slideUpFadeIn(findViewById(R.id.bottom_nav), 200)
     }
 
     override fun onResume() {

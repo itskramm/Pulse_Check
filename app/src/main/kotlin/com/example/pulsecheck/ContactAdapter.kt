@@ -68,6 +68,11 @@ class ContactAdapter(
                 .show()
             true
         }
+
+        // Staggered slide-up animation per contact card
+        AnimationHelper.staggerItem(holder.itemView, position)
+        AnimationHelper.animateButton(holder.btnCall)
+        AnimationHelper.animateButton(holder.btnChat)
     }
 
     private fun showAvatarPicker(anchor: View, current: contact, holder: ContactViewHolder) {

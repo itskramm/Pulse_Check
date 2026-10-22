@@ -17,16 +17,19 @@ class AlertHistoryAdapter(private val items: List<AlertHistoryItem>) :
 
     override fun onBindViewHolder(holder: HistoryViewHolder, position: Int) {
         val item = items[position]
-        holder.tvDate.text = item.getDateDisplay()
-        holder.tvTime.text = item.getTimeDisplay()
+        holder.tvDate.text    = item.getDateDisplay()
+        holder.tvTime.text    = item.getTimeDisplay()
         holder.tvTrigger.text = item.getTriggerType()
         holder.tvLocation.text = item.getLocation()
-        holder.tvStatus.text = item.getStatus()
+        holder.tvStatus.text  = item.getStatus()
         var contactsText = "${item.getContactsSent()} contact(s) alerted"
         if (item.hasPathData()) {
             contactsText += " • Path: ${item.getFormattedDistance()} in ${item.getFormattedDuration()}"
         }
         holder.tvContacts.text = contactsText
+
+        // Staggered entry animation per card
+        AnimationHelper.staggerItem(holder.itemView, position)
     }
 
     override fun getItemCount() = items.size

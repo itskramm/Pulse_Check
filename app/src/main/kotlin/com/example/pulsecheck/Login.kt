@@ -23,7 +23,9 @@ class Login : AppCompatActivity() {
         phone = findViewById(R.id.et_phone_number)
         password = findViewById(R.id.et_password)
         phone.setText(session.getUserPhone())
-        findViewById<Button>(R.id.btn_sign_in).setOnClickListener { signIn() }
+
+        val btnSignIn = findViewById<Button>(R.id.btn_sign_in)
+        btnSignIn.setOnClickListener { signIn() }
         findViewById<TextView>(R.id.tv_sign_up).setOnClickListener {
             startActivity(Intent(this, Registration::class.java))
         }
@@ -33,6 +35,12 @@ class Login : AppCompatActivity() {
         findViewById<android.widget.ImageView>(R.id.btn_toggle_password)?.setOnClickListener {
             password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+
+        // Entry animations: slide title down, inputs up, button scale-in
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content)
+        AnimationHelper.slideDownFadeIn(root, 0)
+        AnimationHelper.scaleIn(btnSignIn, 350)
+        AnimationHelper.animateButton(btnSignIn)
     }
 
     private fun signIn() {
@@ -41,6 +49,7 @@ class Login : AppCompatActivity() {
         val name = userDb.loginUser(phoneValue, passwordValue)
         if (name == null) {
             Toast.makeText(this, "Invalid credentials", Toast.LENGTH_SHORT).show()
+            AnimationHelper.shake(password) // shake password field on error
             return
         }
         session.setLoggedIn(true)

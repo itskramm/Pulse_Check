@@ -107,18 +107,45 @@ class home : AppCompatActivity() {
 
         settingsCard.visibility = View.GONE
         notificationsCard.visibility = View.GONE
+
         pulseAnimation = PulseAnimationHelper(btnDeadMansSwitch)
         pulseAnimation?.startIdlePulse()
+
+        // Screen entry animations
+        val contactsBar = findViewById<android.view.View>(R.id.contactsSearchBar)
+        val sosRing     = findViewById<android.view.View>(R.id.ivCenterBlob)
+        val sosStatus   = tvSosStatus
+        val bottomNav   = findViewById<android.view.View>(R.id.bottomNav)
+
+        AnimationHelper.slideDownFadeIn(btnSettings,     0)
+        AnimationHelper.slideDownFadeIn(btnNotifications, 0)
+        AnimationHelper.slideDownFadeIn(contactsBar,     100)
+        AnimationHelper.scaleIn(sosRing,                 300)
+        AnimationHelper.slideUpFadeIn(sosStatus,         500)
+        AnimationHelper.slideUpFadeIn(bottomNav,         400)
+
+        // Button press-scale on SOS button
+        AnimationHelper.animateButton(btnDeadMansSwitch)
+        AnimationHelper.animateButton(btnSettings)
+        AnimationHelper.animateButton(btnNotifications)
     }
 
     private fun setupMenus() {
         btnSettings.setOnClickListener {
             notificationsCard.visibility = View.GONE
-            toggleCard(settingsCard)
+            if (settingsCard.visibility == View.VISIBLE) {
+                AnimationHelper.hideCard(settingsCard)
+            } else {
+                AnimationHelper.showCard(settingsCard)
+            }
         }
         btnNotifications.setOnClickListener {
             settingsCard.visibility = View.GONE
-            toggleCard(notificationsCard)
+            if (notificationsCard.visibility == View.VISIBLE) {
+                AnimationHelper.hideCard(notificationsCard)
+            } else {
+                AnimationHelper.showCard(notificationsCard)
+            }
         }
 
         settingsCard.findViewById<View>(R.id.btn_about_profile)?.setOnClickListener {

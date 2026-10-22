@@ -49,8 +49,7 @@ object NavHelper {
                         activity.overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
                     else
                         activity.overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
-                }
-            }
+                }            }
         }
     }
 

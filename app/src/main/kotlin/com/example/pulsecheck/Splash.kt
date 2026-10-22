@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 
@@ -16,6 +18,13 @@ class Splash : AppCompatActivity() {
         )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_splash)
+
+        // Animate logo + title on splash
+        val heart = findViewById<ImageView>(R.id.heart_icon)
+        val title = findViewById<TextView>(R.id.app_title)
+        AnimationHelper.scaleIn(heart, 0)
+        AnimationHelper.slideUpFadeIn(title, 300)
+
         Handler(Looper.getMainLooper()).postDelayed({
             val intent = when {
                 session.isLoggedIn() -> Intent(this, home::class.java)
@@ -23,7 +32,7 @@ class Splash : AppCompatActivity() {
                 else -> Intent(this, onboarding::class.java)
             }
             startActivity(intent)
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+            overridePendingTransition(R.anim.fade_in, R.anim.fade_out)
             finish()
         }, SPLASH_DURATION_MS)
     }

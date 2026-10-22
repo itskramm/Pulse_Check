@@ -32,7 +32,18 @@ class About_profile : AppCompatActivity() {
         workAddress = findViewById(R.id.etWorkAddress)
         otherAddress = findViewById(R.id.etOtherAddresses)
         loadProfile()
-        findViewById<TextView>(R.id.btnCreateProfile)?.setOnClickListener { saveProfile() }
+
+        // Entry animations
+        val btnBack = findViewById<ImageView>(R.id.btnProfileBack)
+        val card    = findViewById<android.view.View>(R.id.containerProfileCard)
+        val saveBtn = findViewById<TextView>(R.id.btnCreateProfile)
+        AnimationHelper.slideDownFadeIn(btnBack, 0)
+        AnimationHelper.scaleIn(card, 120)
+        AnimationHelper.slideUpFadeIn(saveBtn, 400)
+        AnimationHelper.animateButton(btnBack)
+        AnimationHelper.animateButton(saveBtn)
+
+        saveBtn?.setOnClickListener { saveProfile() }
     }
 
     private fun loadProfile() {
