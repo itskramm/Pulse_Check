@@ -90,8 +90,8 @@ dependencies {
     // Google Play Services — Location (FusedLocationProviderClient)
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
-    // Google Maps
-    implementation("com.google.android.gms:play-services-maps:19.0.0")
+    // MapLibre — free open-source maps (no API key needed)
+    implementation("org.maplibre.gl:android-sdk:11.8.2")
 
     // CameraX — video recording
     implementation("androidx.camera:camera-core:1.3.4")
