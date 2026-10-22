@@ -31,8 +31,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PulseCheck">
 
+        <!-- Google Maps API Key (replace with real key from Google Cloud Console) -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="YOUR_GOOGLE_MAPS_API_KEY" />
+
         <activity
             android:name=".VideoGalleryActivity"
+            android:exported="false" />
+        <activity
+            android:name=".MapPinActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SharedGalleryActivity"
             android:exported="false" />
         <activity
             android:name=".SupabaseSettings"

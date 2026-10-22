@@ -441,3 +441,66 @@ data class VideoRecord(
         }
     }
 }
+
+// ── New methods on VideoDatabaseHelper ──────────────────────────────────────
+
+/**
+ * Insert a video recorded from the map/record screen.
+ * is_shared = 1 means contacts can see it in SharedGalleryActivity.
+ */
+fun VideoDatabaseHelper.insertVideo(
+    fileName: String,
+    filePath: String,
+    alertId: String,
+    durationMs: Int = 5000,
+    isShared: Boolean = true
+): Long {
+    return addVideo(
+        filePath        = filePath,
+        fileName        = fileName,
+        durationMs      = durationMs.toLong(),
+        fileSizeBytes   = 0L,
+        alertId         = null,
+        encryptionIV    = null,
+        viewableByUser  = isShared
+    )
+}
+
+/**
+ * Returns all videos marked as shared (visible to contacts in gallery).
+ */
+fun VideoDatabaseHelper.getSharedVideos(): List<VideoRecord> {
+    val list = mutableListOf<VideoRecord>()
+    val db = readableDatabase
+    val cursor = try {
+        db.rawQuery(
+            "SELECT * FROM videos WHERE viewable_by_user = 1 ORDER BY id DESC",
+            null
+        )
+    } catch (e: Exception) {
+        db.rawQuery("SELECT * FROM videos ORDER BY id DESC", null)
+    }
+    cursor.use {
+        while (it.moveToNext()) {
+            list.add(
+                VideoRecord(
+                    id             = it.getLong(it.getColumnIndexOrThrow("id")),
+                    filePath       = it.getString(it.getColumnIndexOrThrow("file_path")) ?: "",
+                    fileName       = it.getString(it.getColumnIndexOrThrow("file_name")) ?: "",
+                    durationMs     = it.getLong(it.getColumnIndexOrThrow("duration_ms")),
+                    fileSizeBytes  = it.getLong(it.getColumnIndexOrThrow("file_size_bytes")),
+                    recordedAt     = it.getString(it.getColumnIndexOrThrow("recorded_at")) ?: "",
+                    alertId        = it.getInt(it.getColumnIndexOrThrow("alert_id")),
+                    sharedCount    = it.getInt(it.getColumnIndexOrThrow("shared_count")),
+                    uploadedToCloud= it.getInt(it.getColumnIndexOrThrow("uploaded_to_cloud")) == 1,
+                    cloudUrl       = it.getString(it.getColumnIndexOrThrow("cloud_url")),
+                    notes          = it.getString(it.getColumnIndexOrThrow("notes")),
+                    isEncrypted    = it.getInt(it.getColumnIndexOrThrow("is_encrypted")) == 1,
+                    encryptionIV   = it.getString(it.getColumnIndexOrThrow("encryption_iv")),
+                    viewableByUser = it.getInt(it.getColumnIndexOrThrow("viewable_by_user")) == 1
+                )
+            )
+        }
+    }
+    return list
+}

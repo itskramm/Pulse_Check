@@ -90,6 +90,22 @@ dependencies {
     // Google Play Services — Location (FusedLocationProviderClient)
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
+    // Google Maps
+    implementation("com.google.android.gms:play-services-maps:19.0.0")
+
+    // CameraX — video recording
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-video:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+
+    // OkHttp — Supabase storage upload
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Glide — image/thumbnail loading in gallery
+    implementation("com.github.bumptech.glide:glide:4.16.0")
+
     // JavaMail for Android — send SOS emails without load
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
