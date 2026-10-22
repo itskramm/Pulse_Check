@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Looper
@@ -379,6 +380,12 @@ class home : AppCompatActivity() {
                     Manifest.permission.CAMERA
                 ) != PackageManager.PERMISSION_GRANTED
             ) add(Manifest.permission.CAMERA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    this@home,
+                    Manifest.permission.READ_MEDIA_VIDEO
+                ) != PackageManager.PERMISSION_GRANTED
+            ) add(Manifest.permission.READ_MEDIA_VIDEO)
         }
         if (permissions.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, permissions.toTypedArray(), 100)
@@ -444,20 +451,76 @@ class home : AppCompatActivity() {
     }
 
     private fun startContinuousVideoRecording() {
-        if (!ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            .equals(PackageManager.PERMISSION_GRANTED)
-        ) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED) return
         if (videoRecorder != null) return
+
+        // Generate a session-level alert ID shared across all segments this hold
+        val sosAlertId = "SOS_${System.currentTimeMillis()}"
 
         videoRecorder = VideoRecorderHelper(this).also { recorder ->
             recorder.startRecording(object : VideoRecorderHelper.RecordingCallback {
-                override fun onRecordingStarted() = Unit
-                override fun onSegmentComplete(file: java.io.File, segmentNumber: Int) = Unit
+
+                override fun onRecordingStarted() {
+                    android.util.Log.d("PulseCheck", "Recording started — alert $sosAlertId")
+                }
+
+                override fun onSegmentComplete(file: java.io.File, segmentNumber: Int) {
+                    android.util.Log.d("PulseCheck", "Segment $segmentNumber saved: ${file.absolutePath}")
+                    saveSegmentToGallery(file, segmentNumber, sosAlertId)
+                }
+
                 override fun onRecordingFailed(error: String) {
                     android.util.Log.w("PulseCheck", "Video recording failed: $error")
                 }
             })
         }
+    }
+
+    /**
+     * Saves a completed 5-second segment to the local DB
+     * and marks it as viewable so contacts can see it in SharedGalleryActivity.
+     */
+    private fun saveSegmentToGallery(file: java.io.File, segmentNumber: Int, alertId: String) {
+        Thread {
+            try {
+                val videoDb = VideoDatabaseHelper(this)
+
+                // Copy to public Movies/PulseCheck directory so gallery can load thumbnails
+                val publicDir = java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_MOVIES), "PulseCheck"
+                )
+                publicDir.mkdirs()
+                val destFile = java.io.File(publicDir, file.name)
+                file.copyTo(destFile, overwrite = true)
+
+                // Insert into DB — viewableByUser = true makes it visible in SharedGalleryActivity
+                videoDb.addVideo(
+                    filePath       = destFile.absolutePath,
+                    fileName       = file.name,
+                    durationMs     = 5000L,
+                    fileSizeBytes  = destFile.length(),
+                    alertId        = null,
+                    encryptionIV   = null,
+                    viewableByUser = true   // ← contacts can see this
+                )
+
+                // Notify Android MediaStore so it shows up in the gallery app too
+                android.media.MediaScannerConnection.scanFile(
+                    this,
+                    arrayOf(destFile.absolutePath),
+                    arrayOf("video/mp4"),
+                    null
+                )
+
+                android.util.Log.d("PulseCheck",
+                    "✅ Segment $segmentNumber saved to gallery: ${destFile.absolutePath}")
+
+            } catch (e: Exception) {
+                android.util.Log.e("PulseCheck", "Failed to save segment to gallery: ${e.message}")
+            }
+        }.start()
     }
 
     private fun stopContinuousVideoRecording() {
