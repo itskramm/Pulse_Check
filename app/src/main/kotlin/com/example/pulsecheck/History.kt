@@ -1,5 +1,7 @@
 package com.example.pulsecheck
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -56,7 +58,27 @@ class History : AppCompatActivity() {
         val items = historyDb.getAllHistory()
         recyclerView.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         layoutEmptyState.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        if (items.isNotEmpty()) recyclerView.adapter = AlertHistoryAdapter(items)
+        if (items.isNotEmpty()) recyclerView.adapter = AlertHistoryAdapter(
+            items,
+            onShareClick = { item ->
+                val code = generateShareCode(item.getId(), System.currentTimeMillis())
+                val link = buildAlertDeepLink(item.getId(), code)
+                val cm = getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText("Alert Link", link))
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "PulseCheck alert: $link")
+                }
+                startActivity(Intent.createChooser(shareIntent, "Share alert"))
+                Toast.makeText(this, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+            },
+            onCardClick = { item ->
+                startActivity(
+                    Intent(this, AlertDetailActivity::class.java)
+                        .putExtra(AlertDetailActivity.EXTRA_ALERT_ID, item.getId())
+                )
+            }
+        )
     }
 
     private fun confirmClearHistory() {

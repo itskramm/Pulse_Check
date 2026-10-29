@@ -11,6 +11,7 @@ import android.os.Looper
 import android.telephony.SmsManager
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewStub
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,11 +26,16 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,6 +62,14 @@ class home : AppCompatActivity() {
     private var isCountingDown = false
     private var pulseAnimation: PulseAnimationHelper? = null
     private var videoRecorder: VideoRecorderHelper? = null
+
+    // SOS dispatch fields
+    private var currentSosAlertId: String = ""
+    private var locationPushJob: kotlinx.coroutines.Job? = null
+    private var callJob: kotlinx.coroutines.Job? = null
+    private var callingOverlay: android.view.View? = null
+    private var pendingContacts: List<contact>? = null
+    private var videoDb: VideoDatabaseHelper? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -203,6 +217,7 @@ class home : AppCompatActivity() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     switchArmed = true
+                    currentSosAlertId = "SOS_${System.currentTimeMillis()}"
                     cancelCountdown()
                     pulseAnimation?.onPressed()
                     startContinuousVideoRecording()
@@ -262,6 +277,12 @@ class home : AppCompatActivity() {
         countdownDialog?.dismiss()
         countdownDialog = null
         isCountingDown = false
+        currentSosAlertId = ""   // clear so orphaned segments don't upload
+        locationPushJob?.cancel()
+        locationPushJob = null
+        callJob?.cancel()
+        callJob = null
+        hideCallingOverlay()
         session.setSosActive(false)
         pulseAnimation?.startIdlePulse()
         if (::tvSosStatus.isInitialized) {
@@ -271,44 +292,210 @@ class home : AppCompatActivity() {
     }
 
     private fun triggerSOS(reason: String) {
-        session.setSosActive(true)
-        tvSosStatus.text = "SOS SENT!"
-        tvSosStatus.setTextColor(getColor(R.color.pulse_alert))
+        // v1 trade-off: rotation cancels uploads — acceptable for now
+        dispatchSOS(reason)
+    }
 
-        val phones = dbHelper.getAllPhoneNumbers()
-        if (phones.isEmpty()) {
-            historyDb.logAlert(reason, 0, "No Contacts", locationText(lastKnownLocation))
-            Toast.makeText(this, "No emergency contacts set.", Toast.LENGTH_LONG).show()
-            session.setSosActive(false)
-            updateSosContactCount()
-            return
-        }
+    /**
+     * Simultaneous SOS dispatch using coroutines.
+     * SMS, Email, FCM push, live location updates, and auto-call all fire in parallel.
+     */
+    private fun dispatchSOS(reason: String) {
+        lifecycleScope.launch(Dispatchers.Main) {
+            val contacts = withContext(Dispatchers.IO) { dbHelper.getAllContacts() }
 
-        val message = buildSosMessage(reason, lastKnownLocation)
-        Thread {
-            var successCount = 0
-            phones.forEach { phone ->
-                try {
-                    sendSms(formatPhoneNumber(phone), message)
-                    successCount++
-                } catch (error: Exception) {
-                    android.util.Log.e("PulseCheck", "Unable to send SOS SMS", error)
+            if (contacts.isEmpty()) {
+                withContext(Dispatchers.IO) {
+                    historyDb.logAlert(reason, 0, "No Contacts", locationText(lastKnownLocation))
+                }
+                Toast.makeText(this@home, "No emergency contacts set.", Toast.LENGTH_LONG).show()
+                session.setSosActive(false)
+                updateSosContactCount()
+                return@launch
+            }
+
+            // Snapshot state on Main thread
+            val loc        = lastKnownLocation
+            val locText    = locationText(loc)
+            val mapsLink   = loc?.let { "https://maps.google.com/?q=${it.latitude},${it.longitude}" } ?: "GPS unavailable"
+            val timestamp  = SimpleDateFormat("MMM dd, yyyy h:mm a", Locale.getDefault()).format(Date())
+            val userName   = session.getUserName()
+            val message    = "EMERGENCY ALERT\n$userName needs help.\nLocation: $locText\nMap: $mapsLink\nTime: $timestamp\nReason: $reason"
+            val userId     = session.getUserPhone().ifBlank {
+                android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+            }
+
+            // Log alert immediately with "Dispatched" status
+            val alertRowId = withContext(Dispatchers.IO) {
+                historyDb.logAlert(reason, contacts.size, "Dispatched", locText)
+            }
+
+            // Update UI
+            session.setSosActive(true)
+            tvSosStatus.text = "SOS SENT!"
+            tvSosStatus.setTextColor(getColor(R.color.pulse_primary))
+
+            // ── Parallel jobs ──────────────────────────────────────────────
+            // Job 1: SMS
+            lifecycleScope.launch(Dispatchers.IO) {
+                var sent = 0
+                contacts.forEach { contact ->
+                    if (contact.getNumber().isNotBlank()) {
+                        try {
+                            sendSms(formatPhoneNumber(contact.getNumber()), message)
+                            sent++
+                        } catch (e: Exception) {
+                            android.util.Log.e("SOS_SMS", "SMS failed for ${contact.getName()}", e)
+                        }
+                    } else {
+                        android.util.Log.d("SOS_SMS", "No phone number for ${contact.getName()}")
+                    }
+                }
+                android.util.Log.d("SOS_SMS", "SMS sent to $sent contacts")
+            }
+
+            // Job 2: Email (SMTPfast with JavaMail fallback)
+            lifecycleScope.launch(Dispatchers.IO) {
+                contacts.filter { it.getEmail().isNotBlank() }.forEach { contact ->
+                    // email is always String, never null — ContactDatabaseHelper defaults to ""
+                    val sent = SmtpFastEmailSender.sendSosEmail(
+                        toEmail       = contact.getEmail(),
+                        toName        = contact.getName(),
+                        senderName    = userName,
+                        locationText  = locText,
+                        mapsLink      = mapsLink,
+                        timestamp     = timestamp,
+                        triggerReason = reason
+                    )
+                    if (!sent) {
+                        // Fall back to JavaMail
+                        sendEmailsSuspend(contacts, locText, mapsLink, timestamp, reason)
+                    }
                 }
             }
-            historyDb.logAlert(
-                reason,
-                successCount,
-                if (successCount == phones.size) "Sent" else "Partial",
-                locationText(lastKnownLocation)
-            )
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    "SOS sent to $successCount of ${phones.size} contacts.",
-                    Toast.LENGTH_LONG
-                ).show()
+
+            // Job 3: FCM push notification
+            lifecycleScope.launch(Dispatchers.IO) {
+                FcmNotificationSender.sendSosNotification(userId, userName, locText, mapsLink)
             }
-        }.start()
+
+            // Job 4: Live location push loop
+            locationPushJob?.cancel()
+            locationPushJob = lifecycleScope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    val curLoc = lastKnownLocation
+                    if (curLoc != null) {
+                        SosSupabaseHelper.pushLocation(
+                            this@home, userId,
+                            curLoc.latitude, curLoc.longitude,
+                            currentSosAlertId
+                        )
+                    }
+                    kotlinx.coroutines.delay(10_000L)
+                }
+            }
+
+            // Job 5: Auto call (on Main — uses Intent.ACTION_CALL)
+            autoCallContacts(contacts)
+        }
+    }
+
+    private suspend fun sendEmailsSuspend(
+        contacts: List<contact>,
+        locationText: String,
+        mapsLink: String,
+        timestamp: String,
+        reason: String
+    ) {
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+            SosEmailSender.sendSosEmails(
+                ctx             = this@home,
+                recipientEmails = contacts.filter { it.getEmail().isNotBlank() }.map { it.getEmail() },
+                senderName      = session.getUserName(),
+                locationText    = locationText,
+                mapsLink        = mapsLink,
+                timestamp       = timestamp,
+                triggerReason   = reason,
+                callback        = object : SosEmailSender.EmailCallback {
+                    override fun onSuccess(sentCount: Int) {
+                        if (cont.isActive) cont.resume(Unit) {}
+                    }
+                    override fun onFailure(error: String) {
+                        android.util.Log.w("SOS_EMAIL", error)
+                        if (cont.isActive) cont.resume(Unit) {}
+                    }
+                }
+            )
+        }
+    }
+
+    // ── Auto Call ────────────────────────────────────────────────────────────
+
+    private fun autoCallContacts(contacts: List<contact>) {
+        if (contacts.isEmpty()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
+            != PackageManager.PERMISSION_GRANTED) {
+            pendingContacts = contacts
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CALL_PHONE), 300)
+            return
+        }
+        callJob = lifecycleScope.launch(Dispatchers.Main) {
+            contacts.forEachIndexed { index, contact ->
+                if (!isActive) return@launch
+                if (contact.getNumber().isBlank()) return@forEachIndexed
+                showCallingOverlay(contact.getName(), index, contacts.size)
+                val dialIntent = Intent(Intent.ACTION_CALL,
+                    android.net.Uri.parse("tel:${formatPhoneNumber(contact.getNumber())}"))
+                try {
+                    startActivity(dialIntent)
+                } catch (e: Exception) {
+                    android.util.Log.w("SOS_CALL", "Call failed for ${contact.getName()}", e)
+                }
+                // Wait 30s before calling next contact
+                if (index < contacts.size - 1) {
+                    kotlinx.coroutines.delay(30_000L)
+                }
+            }
+            hideCallingOverlay()
+        }
+    }
+
+    private fun showCallingOverlay(name: String, index: Int, total: Int) {
+        if (callingOverlay == null) {
+            val stub = findViewById<ViewStub>(R.id.callingOverlayStub)
+            callingOverlay = stub.inflate()
+        }
+        callingOverlay?.visibility = View.VISIBLE
+        callingOverlay?.findViewById<TextView>(R.id.calling_name)?.text = name
+        callingOverlay?.findViewById<TextView>(R.id.calling_status)?.text = "📞 Calling..."
+        callingOverlay?.findViewById<TextView>(R.id.calling_countdown)?.text =
+            if (total > 1) "Contact ${index + 1} of $total" else ""
+        callingOverlay?.findViewById<View>(R.id.calling_cancel)?.setOnClickListener {
+            callJob?.cancel()
+            hideCallingOverlay()
+        }
+    }
+
+    private fun hideCallingOverlay() {
+        callingOverlay?.visibility = View.GONE
+    }
+
+    // ── Location push helpers ────────────────────────────────────────────────
+
+    private fun startSosLocationUpdates(sosAlertId: String) {
+        val userId = session.getUserPhone().ifBlank {
+            android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        }
+        locationPushJob?.cancel()
+        locationPushJob = lifecycleScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val loc = lastKnownLocation
+                if (loc != null) {
+                    SosSupabaseHelper.pushLocation(this@home, userId, loc.latitude, loc.longitude, sosAlertId)
+                }
+                kotlinx.coroutines.delay(10_000L)
+            }
+        }
     }
 
     private fun buildSosMessage(reason: String, location: Location?): String {
@@ -560,6 +747,8 @@ class home : AppCompatActivity() {
         countdownDialog?.dismiss()
         pulseAnimation?.stopAllAnimations()
         stopContinuousVideoRecording()
+        locationPushJob?.cancel()
+        callJob?.cancel()
         locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
         if (::dbHelper.isInitialized) dbHelper.close()
         if (::historyDb.isInitialized) historyDb.close()

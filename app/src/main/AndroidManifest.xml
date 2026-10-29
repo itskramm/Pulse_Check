@@ -49,6 +49,12 @@
             android:name=".RecordVideoActivity"
             android:exported="false" />
         <activity
+            android:name=".ContactMapViewActivity"
+            android:exported="false" />
+        <activity
+            android:name=".AlertDetailActivity"
+            android:exported="false" />
+        <activity
             android:name=".SupabaseSettings"
             android:exported="false" />
         <activity

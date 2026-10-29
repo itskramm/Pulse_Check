@@ -12,7 +12,8 @@ class AlertHistoryItem(
     private val location: String,
     private val pathDistance: Double = 0.0,
     private val pathDuration: Long = 0L,
-    private val pathPoints: Int = 0
+    private val pathPoints: Int = 0,
+    private val id: Long = 0L           // must be last — existing call sites use positional args
 ) {
     fun getTriggerType() = triggerType
     fun getDateDisplay() = dateDisplay
@@ -23,6 +24,7 @@ class AlertHistoryItem(
     fun getPathDistance() = pathDistance
     fun getPathDuration() = pathDuration
     fun getPathPoints() = pathPoints
+    fun getId() = id
 
     fun getFormattedDistance(): String =
         if (pathDistance < 1000) "${pathDistance.roundToLong()} m"

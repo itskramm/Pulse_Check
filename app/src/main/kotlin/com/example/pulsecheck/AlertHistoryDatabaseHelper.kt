@@ -9,7 +9,9 @@ import java.util.Date
 import java.util.Locale
 
 class AlertHistoryDatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    private val context: Context = context.applicationContext  // stored for getAlertWithVideos()
 
     override fun onCreate(db: SQLiteDatabase) = db.execSQL(CREATE_TABLE)
 
@@ -67,7 +69,8 @@ class AlertHistoryDatabaseHelper(context: Context) :
                         cursor.getString(cursor.getColumnIndexOrThrow(COL_LOCATION)),
                         if (distanceIndex >= 0) cursor.getDouble(distanceIndex) else 0.0,
                         if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L,
-                        if (pointsIndex >= 0) cursor.getInt(pointsIndex) else 0
+                        if (pointsIndex >= 0) cursor.getInt(pointsIndex) else 0,
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
                     )
                 }
             }
@@ -77,6 +80,41 @@ class AlertHistoryDatabaseHelper(context: Context) :
 
     fun clearHistory() {
         getWritableDatabase().use { it.delete(TABLE_HISTORY, null, null) }
+    }
+
+    data class AlertWithVideos(val alert: AlertHistoryItem, val videos: List<VideoRecord>)
+
+    /**
+     * Fetches a single alert with its linked video recordings.
+     * readableDatabase wrapped in .use{} to prevent resource leak.
+     */
+    fun getAlertWithVideos(alertId: Long): AlertWithVideos? {
+        val item = getReadableDatabase().use { db ->
+            db.query(TABLE_HISTORY, null, "$COL_ID = ?",
+                arrayOf(alertId.toString()), null, null, null).use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val distanceIndex = cursor.getColumnIndex(COL_PATH_DISTANCE)
+                val durationIndex = cursor.getColumnIndex(COL_PATH_DURATION)
+                val pointsIndex   = cursor.getColumnIndex(COL_PATH_POINTS)
+                AlertHistoryItem(
+                    cursor.getString(cursor.getColumnIndexOrThrow(COL_TRIGGER_TYPE)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(COL_DATE_DISPLAY)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(COL_TIME_DISPLAY)),
+                    cursor.getInt(cursor.getColumnIndexOrThrow(COL_CONTACTS_SENT)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS)),
+                    cursor.getString(cursor.getColumnIndexOrThrow(COL_LOCATION)),
+                    if (distanceIndex >= 0) cursor.getDouble(distanceIndex) else 0.0,
+                    if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L,
+                    if (pointsIndex >= 0) cursor.getInt(pointsIndex) else 0,
+                    id = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID))
+                )
+            }
+        } ?: return null
+
+        val videoDb = VideoDatabaseHelper(context)
+        val videos = try { videoDb.getVideosByAlert(alertId.toString()) } catch (e: Exception) { emptyList() }
+        videoDb.close()
+        return AlertWithVideos(item, videos)
     }
 
     fun getTotalAlertCount(): Int =

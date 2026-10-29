@@ -1,0 +1,141 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": 1,
+      "severity": "HIGH",
+      "title": "Supabase SDK import paths are wrong — `io.github.jan_tennert.supabase` does not exist",
+      "location": "SosSupabaseHelper.kt code block; pushLocationToSupabase()",
+      "description": "The actual compiled package path (verified from supabase-kt-debug.aar BOM 2.5.4) is `io.github.jan.supabase`, not `io.github.jan_tennert.supabase`. Every import using the underscore form will fail with Unresolved reference.",
+      "fix": "Replace all occurrences of `io.github.jan_tennert.supabase` with `io.github.jan.supabase` throughout SosSupabaseHelper.kt and pushLocationToSupabase()."
+    },
+    {
+      "id": 2,
+      "severity": "HIGH",
+      "title": "`httpEngine = Android.create()` is not a valid SupabaseClientBuilder property in BOM 2.5.4",
+      "location": "SosSupabaseHelper.kt code block — createSupabaseClient builder lambda",
+      "description": "`SupabaseClientBuilder` does not expose `httpEngine` as a settable property. Using it will cause a compile error. The Android Ktor engine is auto-detected from the classpath.",
+      "fix": "Remove the `httpEngine = Android.create()` line entirely."
+    },
+    {
+      "id": 3,
+      "severity": "HIGH",
+      "title": "`client.postgrest[\"location_updates\"]` bracket operator is deprecated — use `.from()` instead",
+      "location": "pushLocationToSupabase(); ContactMapViewActivity Supabase queries",
+      "description": "The bracket operator on `Postgrest` was deprecated in BOM 2.5.4 in favour of `.from(\"tableName\")`. While it may still compile with a warning, all queries should use the current API to avoid future breakage.",
+      "fix": "Replace `client.postgrest[\"location_updates\"].insert(...)` with `client.postgrest.from(\"location_updates\").insert(...)` in all Supabase query call sites."
+    },
+    {
+      "id": 4,
+      "severity": "HIGH",
+      "title": "`jobCall` wrapper in `dispatchSOS()` creates an unnecessary nested coroutine around `autoCallContacts()` — cancellation of `callJob` may not work correctly",
+      "location": "dispatchSOS() parallel jobs section; autoCallContacts()",
+      "description": "`dispatchSOS()` launches `jobCall = lifecycleScope.launch(Dispatchers.Main)` which then calls `autoCallContacts()` which itself launches `callJob`. The outer `jobCall` is never cancelled by `cancelCountdown()`, only `callJob` is. Removing the outer wrapper and calling `autoCallContacts(contacts)` directly from the outer `lifecycleScope.launch(Dispatchers.Main)` shell eliminates the nesting.",
+      "fix": "Remove the `jobCall` launch in `dispatchSOS()`. Call `autoCallContacts(contacts)` directly from the outer Main-dispatcher coroutine shell in `dispatchSOS()`."
+    },
+    {
+      "id": 5,
+      "severity": "HIGH",
+      "title": "`SupabaseSettings.kt` not listed in `Files to Modify` — `SosSupabaseHelper.reset()` call will never be implemented",
+      "location": "Files to Modify table; Edge cases section",
+      "description": "The design requires `SosSupabaseHelper.reset()` to be called from `SupabaseSettings` after credential save, but `SupabaseSettings.kt` is absent from the modification list. The implementer has no instruction to open that file.",
+      "fix": "Add `SupabaseSettings.kt` to Files to Modify: 'Call `SosSupabaseHelper.reset()` in `btn_save_credentials` click listener after `SupabaseConfig.saveCredentials()`'."
+    },
+    {
+      "id": 6,
+      "severity": "HIGH",
+      "title": "`AlertDetailActivity` static MapView snippet missing mandatory `MapLibre.getInstance(this)` call",
+      "location": "Feature 3, AlertDetailActivity design — startup sequence",
+      "description": "MapLibre requires `MapLibre.getInstance(this)` before any MapView is created. The design specifies a 200dp MapView snippet in AlertDetailActivity but omits this mandatory call, causing a runtime crash.",
+      "fix": "Add to AlertDetailActivity onCreate() startup sequence: 'Call `MapLibre.getInstance(this)` before inflating or accessing the MapView.'"
+    },
+    {
+      "id": 7,
+      "severity": "HIGH",
+      "title": "`activity_home.xml` has no existing calling overlay `<include>` to replace — instruction is misleading",
+      "location": "Files to Modify table — activity_home.xml entry",
+      "description": "The actual activity_home.xml (verified) contains no `<include>` or `<ViewStub>` for a calling overlay. The instruction to 'replace existing `<include>`' is false. An implementer who searches for the element and finds nothing may skip the step.",
+      "fix": "Change the instruction to: 'Add a `<ViewStub>` for the calling overlay at the bottom of the root ConstraintLayout in activity_home.xml.' Remove the word 'replace'."
+    },
+    {
+      "id": 8,
+      "severity": "MEDIUM",
+      "title": "Alert history status is logged before job outcomes are known — no 'partial failure' status path is documented",
+      "location": "Feature 1, dispatchSOS() step 3 — historyDb.logAlert()",
+      "description": "`historyDb.logAlert()` fires with a fixed status before SMS/email/upload jobs complete. The design does not document what status string is written (e.g., 'Dispatched' vs 'Sent') nor whether a post-hoc status update is performed. This leaves implementers guessing.",
+      "fix": "Specify that `logAlert()` is called with `status = \"Dispatched\"` and that no post-hoc update is performed. Document this as a deliberate design choice."
+    },
+    {
+      "id": 9,
+      "severity": "MEDIUM",
+      "title": "`resumePolling()` referenced in `ContactMapViewActivity.onStart()` is never defined in the design",
+      "location": "Feature 2, ContactMapViewActivity lifecycle policy — onStart() snippet",
+      "description": "`resumePolling()` appears in the onStart() code snippet but no implementation is provided. It will cause an Unresolved reference compile error.",
+      "fix": "Replace `resumePolling()` with an inline coroutine launch. Store `currentUserId` as a field so it is accessible in `onStart()`. Provide the complete inline implementation in the design."
+    },
+    {
+      "id": 10,
+      "severity": "MEDIUM",
+      "title": "`AlertDetailActivity` static MapView has no offline fallback or gesture-disable instruction",
+      "location": "Feature 3, AlertDetailActivity layout description",
+      "description": "If tiles fail to load (offline device), the 200dp MapView will be a blank grey box with no user feedback. The design also does not specify `setAllGesturesEnabled(false)` for the non-interactive snippet, nor `mapView.onDestroy()` in `AlertDetailActivity.onDestroy()`.",
+      "fix": "Add: (1) a style load error callback showing a 'Map unavailable' TextView fallback; (2) `map.uiSettings.setAllGesturesEnabled(false)` in the getMapAsync callback; (3) `mapView.onDestroy()` to AlertDetailActivity.onDestroy()."
+    },
+    {
+      "id": 11,
+      "severity": "MEDIUM",
+      "title": "`generateShareCode()` produces 8 hex characters, not 8 alphanumeric characters as required by FR-3.2",
+      "location": "AlertShareHelper.kt design; FR-3.2",
+      "description": "FR-3.2 requires '8-character alphanumeric' passcode. The implementation uses hex encoding (16-character alphabet [0-9A-F]), which is a subset of alphanumeric but not the same thing.",
+      "fix": "Either update FR-3.2 to say '8 hex characters' or change generateShareCode() to use Base64URL encoding of the first 6 hash bytes (producing 8 characters from [A-Za-z0-9] alphabet)."
+    },
+    {
+      "id": 12,
+      "severity": "MEDIUM",
+      "title": "`currentSosAlertId` set on ACTION_DOWN is orphaned if countdown is cancelled — saveAndUploadSegment() will upload segments with no matching history row",
+      "location": "Feature 1, 'Video upload chain' section — currentSosAlertId field usage",
+      "description": "If the user holds the button, generating `currentSosAlertId`, then cancels before the countdown fires, video segments may have already been recorded. `saveAndUploadSegment()` will link them to an alert ID that has no corresponding row in `alert_history`.",
+      "fix": "Add to `cancelCountdown()`: `currentSosAlertId = \"\"`. Add a guard to `saveAndUploadSegment()`: `if (currentSosAlertId.isBlank()) return@launch`."
+    },
+    {
+      "id": 13,
+      "severity": "MEDIUM",
+      "title": "`layout_calling_overlay.xml` uses `app:cardCornerRadius` on a `LinearLayout` — this attribute is invalid outside `CardView`",
+      "location": "layout_calling_overlay.xml design XML — inner LinearLayout",
+      "description": "`app:cardCornerRadius` is a CardView-only attribute. Using it on a plain LinearLayout produces a build error. The xmlns:app declaration is also missing from the FrameLayout root.",
+      "fix": "Remove `app:cardCornerRadius=\"20dp\"` from the LinearLayout (rounded corners come from `@drawable/bg_card_white`). Add `xmlns:app=\"http://schemas.android.com/apk/res-auto\"` to the root FrameLayout."
+    },
+    {
+      "id": 14,
+      "severity": "MEDIUM",
+      "title": "`getAlertWithVideos()` does not wrap outer `readableDatabase` in `.use {}` — minor resource leak",
+      "location": "AlertHistoryDatabaseHelper.getAlertWithVideos() implementation",
+      "description": "The existing `getAllHistory()` and `logAlert()` use `.use {}` on the raw `SQLiteDatabase` object to close the connection. The new `getAlertWithVideos()` does not, leaving the database connection open.",
+      "fix": "Wrap the `readableDatabase` access in `getAlertWithVideos()` with `.use { db -> ... }` consistent with the existing pattern."
+    },
+    {
+      "id": 15,
+      "severity": "NIT",
+      "title": "Requirement Assumption A3 conflicts with actual code — design should explicitly call it out",
+      "location": "Requirements Assumption A3 vs. design Feature 1 'Contact list — single source of truth'",
+      "description": "Assumption A3 says contacts are in insertion order. ContactDatabaseHelper.getAllContacts() uses ORDER BY name ASC. The design correctly identifies this but does not explicitly state that A3 is wrong.",
+      "fix": "Add a note in the design: 'Requirement Assumption A3 is incorrect — contacts are ordered alphabetically (name ASC), not by insertion. A3 is superseded by verified code behaviour.'"
+    },
+    {
+      "id": 16,
+      "severity": "NIT",
+      "title": "`sendEmailsSuspend()` filter uses `isNotBlank()` without explaining why null-check is unnecessary",
+      "location": "sendEmailsSuspend() code block — contacts.filter { it.getEmail().isNotBlank() }",
+      "description": "A reader might question whether getEmail() could return null. Adding a comment clarifying that email is always String (defaults to empty string) improves maintainability.",
+      "fix": "Add comment: `// email is always String, never null — ContactDatabaseHelper defaults to \"\"`"
+    },
+    {
+      "id": 17,
+      "severity": "NIT",
+      "title": "Design does not document that `AlertDetailActivity` deep link code param is not validated on open",
+      "location": "Feature 3, Edge cases — 'Deep link to AlertDetailActivity without code param'",
+      "description": "The edge case entry mentions the code param is not validated on open in v1. This is a security note that should be explicit in the design so future reviewers know it is intentional, not an oversight.",
+      "fix": "Add to AlertDetailActivity design: 'The `code` query parameter is not validated when opening the deep link. Detail is shown to anyone with the alert ID. Passcode validation is deferred to v2.'"
+    }
+  ]
+}

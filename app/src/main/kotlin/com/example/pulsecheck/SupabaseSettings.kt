@@ -23,6 +23,7 @@ class SupabaseSettings : AppCompatActivity() {
         enabled.setOnCheckedChangeListener { _, checked -> SupabaseConfig.setEnabled(this, checked) }
         findViewById<Button>(R.id.btn_save_credentials).setOnClickListener {
             SupabaseConfig.saveCredentials(this, url.text.toString().trim(), key.text.toString().trim())
+            SosSupabaseHelper.reset()  // invalidate cached client after credential change
             status.text = "Saved"
             Toast.makeText(this, "Supabase settings saved", Toast.LENGTH_SHORT).show()
         }

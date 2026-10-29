@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#99000000">
+
+    <LinearLayout
+        android:layout_width="280dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_input_field"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp">
+
+        <!-- Contact Avatar -->
+        <ImageView
+            android:id="@+id/calling_avatar"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_avatar_circle"
+            android:padding="18dp"
+            android:src="@drawable/profile"
+            app:tint="@color/white" />
+
+        <!-- Contact Name -->
+        <TextView
+            android:id="@+id/calling_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Calling..."
+            android:textColor="@color/pulse_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <!-- Calling status -->
+        <TextView
+            android:id="@+id/calling_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="📞 Calling..."
+            android:textColor="@color/pulse_text_secondary"
+            android:textSize="14sp" />
+
+        <!-- Countdown to next contact -->
+        <TextView
+            android:id="@+id/calling_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text=""
+            android:textColor="@color/pulse_text_hint"
+            android:textSize="12sp" />
+
+        <!-- Cancel button -->
+        <TextView
+            android:id="@+id/calling_cancel"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_button_primary"
+            android:gravity="center"
+            android:text="Cancel Call"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+</FrameLayout>

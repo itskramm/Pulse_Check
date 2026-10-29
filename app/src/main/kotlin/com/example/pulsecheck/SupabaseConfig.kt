@@ -9,6 +9,19 @@ object SupabaseConfig {
     const val MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024L
     const val DEBUG_MODE = false
 
+    /**
+     * SMTPfast API Key — free 3,000 emails/month — https://smtpfa.st/docs
+     * Leave blank to fall back to JavaMail (SosEmailSender).
+     */
+    const val SMTPFAST_API_KEY = ""
+
+    /**
+     * Firebase Cloud Messaging Server Key for push notifications.
+     * Firebase Console → Project Settings → Cloud Messaging → Server key
+     * Leave blank to skip push (graceful degradation).
+     */
+    const val FCM_SERVER_KEY = ""
+
     private const val PREFS = "supabase_settings"
     private const val ENABLED = "enabled"
     private const val URL = "url"
