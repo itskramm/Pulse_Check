@@ -1,11 +1,13 @@
 package com.example.pulsecheck
 
 import android.os.Bundle
+import android.util.Log
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.firebase.messaging.FirebaseMessaging
 
 class Registration : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +30,18 @@ class Registration : AppCompatActivity() {
             } else if (userDb.registerUser(fullName, phoneValue, emailValue, passwordValue)) {
                 session.saveUserPhone(phoneValue)
                 session.saveUserEmail(emailValue)
+                
+                // Subscribe to FCM topic for SOS notifications
+                // Topic format: sos_contacts_<phone_without_special_chars>
+                val topic = "sos_contacts_${phoneValue.replace("+", "").replace(" ", "").replace("-", "")}"
+                FirebaseMessaging.getInstance().subscribeToTopic(topic)
+                    .addOnSuccessListener {
+                        Log.d("Registration", "Subscribed to FCM topic: $topic")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w("Registration", "Failed to subscribe to FCM topic: $topic", e)
+                    }
+                
                 Toast.makeText(this, "Registration successful", Toast.LENGTH_SHORT).show()
                 finish()
             } else {
