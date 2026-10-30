@@ -52,7 +52,7 @@ object SosSupabaseHelper {
             return
         }
         try {
-            val json = """{"user_id":"$userId","latitude":$latitude,"longitude":$longitude,"sos_alert_id":"$sosAlertId","timestamp":${System.currentTimeMillis()}}"""
+            val json = """{"text_user_id":"$userId","latitude":$latitude,"longitude":$longitude,"sos_alert_id":"$sosAlertId","timestamp_ms":${System.currentTimeMillis()}}"""
             val url = "${SupabaseConfig.SUPABASE_URL}/rest/v1/location_updates"
             val client = okhttp3.OkHttpClient()
             val body = json.toRequestBody("application/json".toMediaType())
@@ -87,7 +87,7 @@ object SosSupabaseHelper {
         if (!isEnabled(context)) return null
         return try {
             val url = "${SupabaseConfig.SUPABASE_URL}/rest/v1/location_updates" +
-                "?user_id=eq.$userId&order=timestamp.desc&limit=1"
+                "?text_user_id=eq.$userId&order=timestamp_ms.desc&limit=1"
             val client = okhttp3.OkHttpClient()
             val request = okhttp3.Request.Builder()
                 .url(url)
