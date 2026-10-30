@@ -320,14 +320,36 @@ class home : AppCompatActivity() {
             val mapsLink   = loc?.let { "https://maps.google.com/?q=${it.latitude},${it.longitude}" } ?: "GPS unavailable"
             val timestamp  = SimpleDateFormat("MMM dd, yyyy h:mm a", Locale.getDefault()).format(Date())
             val userName   = session.getUserName()
-            val message    = "EMERGENCY ALERT\n$userName needs help.\nLocation: $locText\nMap: $mapsLink\nTime: $timestamp\nReason: $reason"
             val userId     = session.getUserPhone().ifBlank {
                 android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID)
             }
+            // Deep link contacts can tap to open ContactMapViewActivity live tracking
+            // Format: pulsecheck://live?uid=<userId>  — handled by NavHelper / intent filter
+            // Also include static Google Maps as fallback for contacts without the app
+            val liveTrackLink = "pulsecheck://live?uid=$userId"
+            val message    = "🚨 EMERGENCY ALERT\n" +
+                "$userName needs help!\n\n" +
+                "📍 Location: $locText\n" +
+                "🗺️ Map: $mapsLink\n" +
+                "📡 Live tracking: $liveTrackLink\n\n" +
+                "⏰ Time: $timestamp\n" +
+                "Reason: $reason\n\n" +
+                "Open PulseCheck app to see live location updates."
 
             // Log alert immediately with "Dispatched" status
             val alertRowId = withContext(Dispatchers.IO) {
                 historyDb.logAlert(reason, contacts.size, "Dispatched", locText)
+            }
+
+            // Log SOS_SENT notification for this device (the sender's log)
+            withContext(Dispatchers.IO) {
+                val notifDb = NotificationDatabaseHelper(this@home)
+                notifDb.addNotification(
+                    NotificationDatabaseHelper.TYPE_SOS_SENT,
+                    "🚨 SOS sent to ${contacts.size} contact(s). Location: $locText",
+                    senderId = userId
+                )
+                notifDb.close()
             }
 
             // Update UI

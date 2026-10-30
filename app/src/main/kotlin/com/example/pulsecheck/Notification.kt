@@ -1,88 +1,67 @@
 package com.example.pulsecheck
 
-import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 
 class Notification : AppCompatActivity() {
+
     private lateinit var notifDb: NotificationDatabaseHelper
-    private var notifList: LinearLayout? = null
-    private var tvEmpty: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_notification)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { view, insets ->
-            val bars: Insets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+
         notifDb = NotificationDatabaseHelper(this)
-        notifList = findViewById(R.id.notifList)
-        tvEmpty = findViewById(R.id.tvNotifEmpty)
+
         findViewById<ImageView>(R.id.btnBack)?.setOnClickListener { finish() }
         findViewById<TextView>(R.id.btnDeleteAll)?.setOnClickListener { confirmDeleteAll() }
+
+        // Entry animations
+        AnimationHelper.slideDownFadeIn(findViewById(R.id.tvNotificationsTitle), 0)
+        AnimationHelper.slideUpFadeIn(findViewById(R.id.rvNotifications), 100)
+
+        loadNotifications()
+    }
+
+    override fun onResume() {
+        super.onResume()
         loadNotifications()
     }
 
     private fun loadNotifications() {
-        val list = notifList ?: return
-        list.removeAllViews()
+        val rv = findViewById<RecyclerView>(R.id.rvNotifications)
+        val tvEmpty = findViewById<TextView>(R.id.tvNotifEmpty)
         val items = notifDb.getAll()
+
         if (items.isEmpty()) {
             tvEmpty?.visibility = View.VISIBLE
+            rv?.visibility = View.GONE
             return
         }
+
         tvEmpty?.visibility = View.GONE
-        val dp = resources.displayMetrics.density.toInt()
-        items.forEach { item ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(16 * dp, 12 * dp, 16 * dp, 12 * dp)
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
+        rv?.visibility = View.VISIBLE
+        rv?.layoutManager = LinearLayoutManager(this)
+        rv?.adapter = NotificationAdapter(items) { item ->
+            // "View Live Location" tapped — open ContactMapViewActivity
+            if (item.senderId.isNotBlank()) {
+                startActivity(
+                    Intent(this, ContactMapViewActivity::class.java)
+                        .putExtra(ContactMapViewActivity.EXTRA_USER_ID, item.senderId)
+                )
+            } else {
+                Toast.makeText(this, "Location not available for this alert", Toast.LENGTH_SHORT).show()
             }
-            val icon = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(40 * dp, 40 * dp).apply { marginEnd = 16 * dp }
-                if (item.type == NotificationDatabaseHelper.TYPE_SOS_SENT) {
-                    setImageResource(R.drawable.heart)
-                    setColorFilter(0xFFdd3c00.toInt())
-                } else {
-                    setImageResource(R.drawable.contacts)
-                    setColorFilter(0xFF0e6995.toInt())
-                }
-            }
-            row.addView(icon)
-            val textCol = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            }
-            textCol.addView(TextView(this).apply {
-                text = item.message
-                setTextColor(Color.DKGRAY)
-                textSize = 14f
-            })
-            textCol.addView(TextView(this).apply {
-                text = item.time
-                setTextColor(Color.GRAY)
-                textSize = 11f
-            })
-            row.addView(textCol)
-            list.addView(row)
-            list.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, 1).apply { setMargins(16 * dp, 0, 16 * dp, 0) }
-                setBackgroundColor(0xFFD3D3E5.toInt())
-            })
         }
     }
 
@@ -91,7 +70,8 @@ class Notification : AppCompatActivity() {
             Toast.makeText(this, "No notifications to clear", Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this).setTitle("Clear Notifications")
+        AlertDialog.Builder(this)
+            .setTitle("Clear Notifications")
             .setMessage("Delete all notifications?")
             .setPositiveButton("Delete All") { _, _ ->
                 notifDb.clearAll()
@@ -103,5 +83,57 @@ class Notification : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (::notifDb.isInitialized) notifDb.close()
+    }
+
+    // ── Adapter ──────────────────────────────────────────────────────────────
+
+    inner class NotificationAdapter(
+        private val items: List<NotificationDatabaseHelper.NotificationItem>,
+        private val onViewLocation: (NotificationDatabaseHelper.NotificationItem) -> Unit
+    ) : RecyclerView.Adapter<NotificationAdapter.NotifViewHolder>() {
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NotifViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_notification, parent, false)
+            return NotifViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: NotifViewHolder, position: Int) {
+            val item = items[position]
+            val isSos = item.type == NotificationDatabaseHelper.TYPE_SOS_SENT ||
+                        item.type == NotificationDatabaseHelper.TYPE_SOS_RECEIVED
+
+            // Icon
+            holder.ivIcon.setImageResource(
+                if (isSos) R.drawable.heart else R.drawable.contacts
+            )
+            holder.ivIcon.setColorFilter(
+                if (isSos) getColor(R.color.pulse_primary)
+                else getColor(R.color.pulse_primary)
+            )
+
+            holder.tvMessage.text = item.message
+            holder.tvTime.text = item.time
+
+            // Show "View Live Location" button only for SOS notifications with a sender
+            if (isSos && item.senderId.isNotBlank()) {
+                holder.btnViewLocation.visibility = View.VISIBLE
+                holder.btnViewLocation.setOnClickListener { onViewLocation(item) }
+                AnimationHelper.animateButton(holder.btnViewLocation)
+            } else {
+                holder.btnViewLocation.visibility = View.GONE
+            }
+
+            AnimationHelper.staggerItem(holder.itemView, position)
+        }
+
+        override fun getItemCount() = items.size
+
+        inner class NotifViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val ivIcon: ImageView       = view.findViewById(R.id.ivNotifIcon)
+            val tvMessage: TextView     = view.findViewById(R.id.tvNotifMessage)
+            val tvTime: TextView        = view.findViewById(R.id.tvNotifTime)
+            val btnViewLocation: TextView = view.findViewById(R.id.btnViewLocation)
+        }
     }
 }

@@ -67,11 +67,13 @@ class ContactMapViewActivity : AppCompatActivity() {
         tvLastUpdated   = findViewById(R.id.tvLastUpdated)
         tvMapUnavailable = findViewById(R.id.tvMapUnavailable)
 
-        userId = intent.getStringExtra(EXTRA_USER_ID) ?: run {
-            Toast.makeText(this, "No user ID provided", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
+        userId = intent.getStringExtra(EXTRA_USER_ID)
+            ?: intent.data?.getQueryParameter("uid")  // from deep link: pulsecheck://live?uid=XXX
+            ?: run {
+                Toast.makeText(this, "No user ID provided", Toast.LENGTH_SHORT).show()
+                finish()
+                return
+            }
 
         tvUserName.text = userId.ifBlank { "SOS User" }
 

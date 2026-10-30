@@ -50,10 +50,30 @@
             android:exported="false" />
         <activity
             android:name=".ContactMapViewActivity"
-            android:exported="false" />
+            android:exported="true">
+            <!-- Deep link: pulsecheck://live?uid=<userId> -->
+            <!-- Contacts tap this in SMS to open live tracking map -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="pulsecheck"
+                    android:host="live" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".AlertDetailActivity"
             android:exported="false" />
+
+        <!-- FCM service — receives SOS push notifications from contacts -->
+        <service
+            android:name=".PulseCheckMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".SupabaseSettings"
             android:exported="false" />
