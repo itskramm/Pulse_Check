@@ -1,6 +1,7 @@
 package com.example.pulsecheck
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -70,6 +71,7 @@ class home : AppCompatActivity() {
     private var callingOverlay: android.view.View? = null
     private var pendingContacts: List<contact>? = null
     private var videoDb: VideoDatabaseHelper? = null
+    private var phoneStateReceiver: SosPhoneStateReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -461,6 +463,14 @@ class home : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CALL_PHONE), 300)
             return
         }
+        
+        // Register phone state receiver to play emergency message when call connects
+        registerPhoneStateReceiver()
+        
+        // Save SOS context for the receiver
+        val locText = locationText(lastKnownLocation)
+        SosPhoneStateReceiver.saveSosContext(this, session.getUserName(), locText)
+        
         callJob = lifecycleScope.launch(Dispatchers.Main) {
             contacts.forEachIndexed { index, contact ->
                 if (!isActive) return@launch
@@ -473,12 +483,38 @@ class home : AppCompatActivity() {
                 } catch (e: Exception) {
                     android.util.Log.w("SOS_CALL", "Call failed for ${contact.getName()}", e)
                 }
-                // Wait 30s before calling next contact
+                // Wait 30s before calling next contact (enough time for message to play)
                 if (index < contacts.size - 1) {
                     kotlinx.coroutines.delay(30_000L)
                 }
             }
             hideCallingOverlay()
+            unregisterPhoneStateReceiver()
+            SosPhoneStateReceiver.clearSosContext(this@home)
+        }
+    }
+    
+    private fun registerPhoneStateReceiver() {
+        if (phoneStateReceiver != null) return
+        phoneStateReceiver = SosPhoneStateReceiver()
+        val filter = android.content.IntentFilter(android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(phoneStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(phoneStateReceiver, filter)
+        }
+        android.util.Log.d("SOS_CALL", "Phone state receiver registered")
+    }
+    
+    private fun unregisterPhoneStateReceiver() {
+        phoneStateReceiver?.let {
+            try {
+                unregisterReceiver(it)
+                phoneStateReceiver = null
+                android.util.Log.d("SOS_CALL", "Phone state receiver unregistered")
+            } catch (e: Exception) {
+                android.util.Log.w("SOS_CALL", "Failed to unregister receiver", e)
+            }
         }
     }
 
@@ -798,6 +834,8 @@ class home : AppCompatActivity() {
         stopContinuousVideoRecording()
         locationPushJob?.cancel()
         callJob?.cancel()
+        unregisterPhoneStateReceiver()
+        SosPhoneStateReceiver.clearSosContext(this)
         locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
         if (::dbHelper.isInitialized) dbHelper.close()
         if (::historyDb.isInitialized) historyDb.close()
