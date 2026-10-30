@@ -75,7 +75,9 @@ class ContactMapViewActivity : AppCompatActivity() {
                 return
             }
 
-        tvUserName.text = userId.ifBlank { "SOS User" }
+        // Try to resolve phone number to contact name from local DB
+        val displayName = resolveContactName(userId)
+        tvUserName.text = displayName
 
         // Build MapView programmatically and add to container
         val mapContainer = findViewById<FrameLayout>(R.id.mapContainer)
@@ -199,6 +201,37 @@ class ContactMapViewActivity : AppCompatActivity() {
     }
 
     private val Int.dp get() = (this * resources.displayMetrics.density).toInt()
+
+    /**
+     * Resolve phone number/user ID to contact name from local contacts DB.
+     * Returns name if found, otherwise returns userId (phone number).
+     */
+    private fun resolveContactName(userId: String): String {
+        if (userId.isBlank()) return "SOS User"
+        
+        val contactDb = ContactDatabaseHelper(this)
+        val allContacts = contactDb.getAllContacts()
+        contactDb.close()
+        
+        // Try exact phone match
+        val contact = allContacts.find { it.getNumber() == userId }
+        if (contact != null) {
+            return "${contact.getName()} 🚨"
+        }
+        
+        // Try partial match (in case formatting differs)
+        val cleanUserId = userId.replace("+", "").replace(" ", "").replace("-", "")
+        val partialMatch = allContacts.find { 
+            val cleanPhone = it.getNumber().replace("+", "").replace(" ", "").replace("-", "")
+            cleanPhone == cleanUserId
+        }
+        if (partialMatch != null) {
+            return "${partialMatch.getName()} 🚨"
+        }
+        
+        // Fall back to phone number
+        return "$userId (Emergency)"
+    }
 
     // ── MapLibre lifecycle ───────────────────────────────────────────────────
     override fun onStart()   { super.onStart();   mapView.onStart();   if (mapLibreMap != null) startPolling() }

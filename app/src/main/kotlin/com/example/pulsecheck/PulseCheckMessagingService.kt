@@ -44,7 +44,7 @@ class PulseCheckMessagingService : FirebaseMessagingService() {
         val notifDb = NotificationDatabaseHelper(this)
         notifDb.addNotification(
             type    = NotificationDatabaseHelper.TYPE_SOS_RECEIVED,
-            message = "🚨 $senderName needs help!\nLocation: $location",
+            message = "🚨 $senderName needs help!\n📍 Location: $location\n\nTap to view live location on map.",
             senderId = senderId
         )
         notifDb.close()
