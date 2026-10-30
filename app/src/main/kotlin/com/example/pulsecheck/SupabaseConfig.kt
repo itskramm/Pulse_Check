@@ -20,7 +20,7 @@ object SupabaseConfig {
      * Firebase Console → Project Settings → Cloud Messaging → Server key
      * Leave blank to skip push (graceful degradation).
      */
-    const val FCM_SERVER_KEY = ""
+    const val FCM_SERVER_KEY = "AAAAd16f93dfdc9f0c38f9b4ecbc4031f913c7f341cb"
 
     private const val PREFS = "supabase_settings"
     private const val ENABLED = "enabled"

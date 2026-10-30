@@ -764,6 +764,33 @@ class home : AppCompatActivity() {
         videoRecorder = null
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        
+        when (requestCode) {
+            300 -> { // CALL_PHONE permission
+                if (grantResults.isNotEmpty() && 
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    // Permission granted → retry auto-call with pending contacts
+                    pendingContacts?.let { contacts ->
+                        autoCallContacts(contacts)
+                        pendingContacts = null
+                    }
+                } else {
+                    // Permission denied → notify user
+                    Toast.makeText(this, 
+                        "Call permission denied. Cannot auto-call contacts.", 
+                        Toast.LENGTH_LONG).show()
+                    pendingContacts = null
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         countdownTimer?.cancel()
         countdownDialog?.dismiss()
