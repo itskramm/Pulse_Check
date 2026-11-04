@@ -4,12 +4,24 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
+import com.example.pulsecheck.api.client.NetworkHelper
+import com.example.pulsecheck.api.client.RetrofitClient
+import com.example.pulsecheck.api.client.SessionManager
+import com.example.pulsecheck.api.models.LoginRequest
+import com.example.pulsecheck.api.models.RegisterRequest
+import com.example.pulsecheck.api.models.UpdateProfileRequest
+import kotlinx.coroutines.runBlocking
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 
 class UserDatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    
+    private val context: Context = context.applicationContext
+    private val sessionManager = SessionManager.getInstance(context)
+    
     override fun onCreate(db: SQLiteDatabase) = db.execSQL(CREATE_TABLE)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -22,7 +34,113 @@ class UserDatabaseHelper(context: Context) :
         if (oldVersion < 3) db.execSQL("ALTER TABLE $TABLE_USERS ADD COLUMN $COL_EMAIL TEXT DEFAULT ''")
     }
 
+    /**
+     * Register user via API with local fallback
+     */
     fun registerUser(fullName: String, phone: String, email: String, password: String): Boolean {
+        // Check network availability
+        if (!NetworkHelper.isNetworkAvailable(context)) {
+            Log.w(TAG, "No network - using local registration")
+            return registerUserLocal(fullName, phone, email, password)
+        }
+        
+        return try {
+            runBlocking {
+                val request = RegisterRequest(fullName, phone, email, password)
+                val result = NetworkHelper.executeApiCall {
+                    RetrofitClient.userService.register(request)
+                }
+                
+                when (result) {
+                    is NetworkHelper.ApiResult.Success -> {
+                        val response = result.data
+                        if (response.success && response.data != null) {
+                            val loginData = response.data
+                            // Save session
+                            sessionManager.saveSession(
+                                loginData.sessionToken,
+                                loginData.user.id,
+                                loginData.user.fullName,
+                                loginData.user.phone,
+                                loginData.user.email
+                            )
+                            // Cache locally
+                            registerUserLocal(fullName, phone, email, password)
+                            Log.d(TAG, "User registered successfully via API")
+                            true
+                        } else {
+                            Log.w(TAG, "API registration failed: ${response.error}")
+                            false
+                        }
+                    }
+                    is NetworkHelper.ApiResult.Error -> {
+                        Log.e(TAG, "API registration error: ${result.message}")
+                        // Fallback to local registration
+                        registerUserLocal(fullName, phone, email, password)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Registration exception", e)
+            registerUserLocal(fullName, phone, email, password)
+        }
+    }
+
+    /**
+     * Login user via API with local fallback
+     */
+    fun loginUser(phone: String, password: String): String? {
+        // Check network availability
+        if (!NetworkHelper.isNetworkAvailable(context)) {
+            Log.w(TAG, "No network - using local login")
+            return loginUserLocal(phone, password)
+        }
+        
+        return try {
+            runBlocking {
+                val request = LoginRequest(phone, password)
+                val result = NetworkHelper.executeApiCall {
+                    RetrofitClient.userService.login(request)
+                }
+                
+                when (result) {
+                    is NetworkHelper.ApiResult.Success -> {
+                        val response = result.data
+                        if (response.success && response.data != null) {
+                            val loginData = response.data
+                            // Save session
+                            sessionManager.saveSession(
+                                loginData.sessionToken,
+                                loginData.user.id,
+                                loginData.user.fullName,
+                                loginData.user.phone,
+                                loginData.user.email
+                            )
+                            Log.d(TAG, "User logged in successfully via API")
+                            loginData.user.fullName
+                        } else {
+                            Log.w(TAG, "API login failed: ${response.error}")
+                            // Fallback to local
+                            loginUserLocal(phone, password)
+                        }
+                    }
+                    is NetworkHelper.ApiResult.Error -> {
+                        Log.e(TAG, "API login error: ${result.message}")
+                        // Fallback to local
+                        loginUserLocal(phone, password)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Login exception", e)
+            loginUserLocal(phone, password)
+        }
+    }
+    
+    /**
+     * Local registration (offline fallback)
+     */
+    private fun registerUserLocal(fullName: String, phone: String, email: String, password: String): Boolean {
         if (phoneExists(phone)) return false
         val salt = generateSalt()
         val values = ContentValues().apply {
@@ -35,7 +153,10 @@ class UserDatabaseHelper(context: Context) :
         return getWritableDatabase().use { it.insert(TABLE_USERS, null, values) != -1L }
     }
 
-    fun loginUser(phone: String, password: String): String? {
+    /**
+     * Local login (offline fallback)
+     */
+    private fun loginUserLocal(phone: String, password: String): String? {
         getReadableDatabase().use { db ->
             db.query(TABLE_USERS, arrayOf(COL_FULL_NAME, COL_PASSWORD_HASH, COL_SALT),
                 "$COL_PHONE=?", arrayOf(phone), null, null, null).use { cursor ->
@@ -50,6 +171,70 @@ class UserDatabaseHelper(context: Context) :
         return null
     }
 
+    /**
+     * Update user profile via API with local fallback
+     */
+    fun updateProfile(
+        phone: String, displayName: String?, email: String?, gender: String?,
+        permAddress: String?, workAddress: String?, otherAddresses: String?
+    ): Boolean {
+        val userId = sessionManager.getUserId()
+        
+        // Check network availability
+        if (!NetworkHelper.isNetworkAvailable(context) || userId == -1) {
+            Log.w(TAG, "No network or no session - using local update")
+            return updateProfileLocal(phone, displayName, email, gender, permAddress, workAddress, otherAddresses)
+        }
+        
+        return try {
+            runBlocking {
+                val request = UpdateProfileRequest(displayName, email, gender, permAddress, workAddress, otherAddresses)
+                val result = NetworkHelper.executeApiCall {
+                    RetrofitClient.userService.updateProfile(userId, request)
+                }
+                
+                when (result) {
+                    is NetworkHelper.ApiResult.Success -> {
+                        val response = result.data
+                        if (response.success && response.data != null) {
+                            val user = response.data
+                            // Update session
+                            sessionManager.updateProfile(user.fullName, user.email)
+                            // Update local cache
+                            updateProfileLocal(phone, displayName, email, gender, permAddress, workAddress, otherAddresses)
+                            Log.d(TAG, "Profile updated successfully via API")
+                            true
+                        } else {
+                            Log.w(TAG, "API profile update failed: ${response.error}")
+                            updateProfileLocal(phone, displayName, email, gender, permAddress, workAddress, otherAddresses)
+                        }
+                    }
+                    is NetworkHelper.ApiResult.Error -> {
+                        Log.e(TAG, "API profile update error: ${result.message}")
+                        updateProfileLocal(phone, displayName, email, gender, permAddress, workAddress, otherAddresses)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Profile update exception", e)
+            updateProfileLocal(phone, displayName, email, gender, permAddress, workAddress, otherAddresses)
+        }
+    }
+
+    /**
+     * Get user profile (uses local cache)
+     */
+    fun getProfile(phone: String): Array<String> {
+        val result = arrayOf("", "", "", "", "", "")
+        getReadableDatabase().use { db ->
+            db.query(TABLE_USERS, arrayOf(COL_FULL_NAME, COL_EMAIL, COL_GENDER, COL_PERM_ADDRESS, COL_WORK_ADDRESS, COL_OTHER_ADDRESSES),
+                "$COL_PHONE=?", arrayOf(phone), null, null, null).use { cursor ->
+                if (cursor.moveToFirst()) for (i in result.indices) result[i] = cursor.getString(i) ?: ""
+            }
+        }
+        return result
+    }
+
     fun phoneExists(phone: String): Boolean =
         getReadableDatabase().use { db ->
             db.query(TABLE_USERS, arrayOf(COL_ID), "$COL_PHONE=?", arrayOf(phone), null, null, null).use {
@@ -62,7 +247,7 @@ class UserDatabaseHelper(context: Context) :
         return getWritableDatabase().use { it.update(TABLE_USERS, values, "$COL_PHONE=?", arrayOf(phone)) > 0 }
     }
 
-    fun updateProfile(
+    private fun updateProfileLocal(
         phone: String, displayName: String?, email: String?, gender: String?,
         permAddress: String?, workAddress: String?, otherAddresses: String?
     ): Boolean {
@@ -75,17 +260,6 @@ class UserDatabaseHelper(context: Context) :
             put(COL_OTHER_ADDRESSES, otherAddresses ?: "")
         }
         return getWritableDatabase().use { it.update(TABLE_USERS, values, "$COL_PHONE=?", arrayOf(phone)) > 0 }
-    }
-
-    fun getProfile(phone: String): Array<String> {
-        val result = arrayOf("", "", "", "", "", "")
-        getReadableDatabase().use { db ->
-            db.query(TABLE_USERS, arrayOf(COL_FULL_NAME, COL_EMAIL, COL_GENDER, COL_PERM_ADDRESS, COL_WORK_ADDRESS, COL_OTHER_ADDRESSES),
-                "$COL_PHONE=?", arrayOf(phone), null, null, null).use { cursor ->
-                if (cursor.moveToFirst()) for (i in result.indices) result[i] = cursor.getString(i) ?: ""
-            }
-        }
-        return result
     }
 
     fun getFullName(phone: String): String =
@@ -110,6 +284,7 @@ class UserDatabaseHelper(context: Context) :
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val TAG = "UserDatabaseHelper"
         private const val DATABASE_NAME = "pulsecheck_users.db"
         private const val DATABASE_VERSION = 3
         const val TABLE_USERS = "users"

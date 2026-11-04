@@ -7,17 +7,25 @@ class SessionManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     private val editor = prefs.edit()
+    
+    // Use the API SessionManager for authentication
+    private val apiSessionManager = com.example.pulsecheck.api.client.SessionManager.getInstance(context)
 
     fun setLoggedIn(loggedIn: Boolean) = editor.putBoolean(KEY_LOGGED_IN, loggedIn).apply()
-    fun isLoggedIn() = prefs.getBoolean(KEY_LOGGED_IN, false)
+    fun isLoggedIn() = prefs.getBoolean(KEY_LOGGED_IN, false) || apiSessionManager.isLoggedIn()
     fun setDarkMode(enabled: Boolean) = editor.putBoolean(KEY_DARK_MODE, enabled).apply()
     fun isDarkMode() = prefs.getBoolean(KEY_DARK_MODE, false)
+    
     fun saveUserName(name: String) = editor.putString(KEY_USER_NAME, name).apply()
-    fun getUserName() = prefs.getString(KEY_USER_NAME, "User") ?: "User"
+    fun getUserName() = prefs.getString(KEY_USER_NAME, null) ?: apiSessionManager.getFullName() ?: "User"
+    
     fun saveUserPhone(phone: String) = editor.putString(KEY_USER_PHONE, phone).apply()
-    fun getUserPhone() = prefs.getString(KEY_USER_PHONE, "") ?: ""
+    fun getUserPhone() = prefs.getString(KEY_USER_PHONE, null) ?: apiSessionManager.getPhone() ?: ""
+    
     fun saveUserEmail(email: String) = editor.putString(KEY_USER_EMAIL, email).apply()
-    fun getUserEmail() = prefs.getString(KEY_USER_EMAIL, "") ?: ""
+    fun getUserEmail() = prefs.getString(KEY_USER_EMAIL, null) ?: apiSessionManager.getEmail() ?: ""
+    
+    fun getUserId(): Int = apiSessionManager.getUserId()
 
     fun setCountdownSeconds(seconds: Int) =
         editor.putInt(KEY_COUNTDOWN_SECONDS, seconds.coerceIn(3, 10)).apply()
@@ -34,6 +42,7 @@ class SessionManager(context: Context) {
 
     fun clearSession() {
         editor.remove(KEY_LOGGED_IN).remove(KEY_USER_NAME).apply()
+        apiSessionManager.clearSession()
     }
 
     fun setSosActive(active: Boolean) {

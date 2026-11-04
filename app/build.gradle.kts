@@ -86,6 +86,7 @@ dependencies {
     implementation("androidx.cardview:cardview:1.0.0")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Google Play Services — Location (FusedLocationProviderClient)
     implementation("com.google.android.gms:play-services-location:21.3.0")
@@ -112,6 +113,11 @@ dependencies {
 
     // Biometric authentication
     implementation("androidx.biometric:biometric:1.1.0")
+
+    // Retrofit — REST API client
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // Testing
     testImplementation(libs.junit)
