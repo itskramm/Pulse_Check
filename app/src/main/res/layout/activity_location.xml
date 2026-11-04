@@ -5,7 +5,7 @@
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pulse_surface_variant"
+    android:background="@color/pulse_background"
     tools:context=".Location">
 
     <!-- Map Container - WebView will be added programmatically -->
@@ -21,7 +21,7 @@
         android:layout_margin="50dp"
         android:background="@drawable/setting"
         android:elevation="4dp"
-        app:tint="#0e6995"
+        app:tint="@color/pulse_primary"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -32,7 +32,7 @@
         android:layout_margin="50dp"
         android:background="@drawable/notifications"
         android:elevation="4dp"
-        app:tint="#0e6995"
+        app:tint="@color/pulse_primary"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -40,9 +40,9 @@
         android:id="@+id/bottom_nav"
         android:layout_width="0dp"
         android:layout_height="70dp"
-        android:layout_marginHorizontal="24dp"
-        android:layout_marginBottom="24dp"
-        android:background="@drawable/menu_nav"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/bg_navigation_bar"
         android:elevation="8dp"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp"
@@ -58,14 +58,15 @@
             android:gravity="center"
             android:orientation="vertical">
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/home" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:src="@drawable/home"
+                app:tint="@color/pulse_primary" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Home"
-                android:textColor="#333333"
+                android:textColor="@color/pulse_primary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -77,14 +78,16 @@
             android:gravity="center"
             android:orientation="vertical">
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/location" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:src="@drawable/location"
+                app:tint="@color/pulse_text_primary" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Map"
-                android:textColor="#333333"
+                android:textColor="@color/pulse_text_primary"
+                android:textStyle="bold"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -96,14 +99,15 @@
             android:gravity="center"
             android:orientation="vertical">
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/contacts" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:src="@drawable/contacts"
+                app:tint="@color/pulse_primary" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Contacts"
-                android:textColor="#333333"
+                android:textColor="@color/pulse_primary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -115,14 +119,15 @@
             android:gravity="center"
             android:orientation="vertical">
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/history" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:src="@drawable/history"
+                app:tint="@color/pulse_primary" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="History"
-                android:textColor="#333333"
+                android:textColor="@color/pulse_primary"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -159,21 +164,21 @@
                     android:gravity="end"
                     android:layout_marginEnd="12dp"
                     android:text="You added (name) as your&#10;trusted contacts"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="12sp" />
                 <ImageView
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:background="@drawable/contacts"
                     android:padding="8dp"
-                    app:tint="#0e6995" />
+                    app:tint="@color/pulse_primary" />
             </LinearLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginVertical="12dp"
-                android:background="#D3D3E5" />
+                android:background="@color/pulse_input_border" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -187,32 +192,32 @@
                     android:gravity="end"
                     android:layout_marginEnd="12dp"
                     android:text="Your trusted contacts&#10;were alerted"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="12sp" />
                 <ImageView
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:background="@drawable/heart"
                     android:padding="8dp"
-                    app:tint="#E64A19" />
+                    app:tint="@color/pulse_primary" />
             </LinearLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginVertical="12dp"
-                android:background="#D3D3E5" />
+                android:background="@color/pulse_input_border" />
 
             <TextView
                 android:id="@+id/btn_see_all_notifications"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:background="@drawable/bg_notif"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="6dp"
+                android:background="@drawable/bg_button_primary"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="10dp"
                 android:text="See all notifications"
-                android:textColor="#000000"
+                android:textColor="@color/white"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -252,7 +257,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:text="About Profile"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -281,7 +286,7 @@
                     android:layout_height="24dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/night"
-                    app:tint="#000000"
+                    app:tint="@color/pulse_text_primary"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
@@ -290,7 +295,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
                     android:text="Dark mode"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -328,14 +333,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Absence duration"
-                        android:textColor="#333333"
+                        android:textColor="@color/pulse_text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="(Duration of letting go countdown before alert)"
-                        android:textColor="#A0A0A0"
+                        android:textColor="@color/pulse_text_hint"
                         android:textSize="9sp" />
                 </LinearLayout>
                 <ImageView
@@ -343,7 +348,7 @@
                     android:layout_width="32dp"
                     android:layout_height="32dp"
                     android:src="@drawable/history"
-                    app:tint="#0e6995"
+                    app:tint="@color/pulse_primary"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
@@ -372,7 +377,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Email SOS Setup"
-                        android:textColor="#0e6995"
+                        android:textColor="@color/pulse_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                     <TextView
@@ -380,7 +385,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Not configured"
-                        android:textColor="#A0A0A0"
+                        android:textColor="@color/pulse_text_hint"
                         android:textSize="9sp" />
                 </LinearLayout>
                 <ImageView
@@ -388,7 +393,7 @@
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:src="@android:drawable/ic_dialog_email"
-                    app:tint="#0e6995"
+                    app:tint="@color/pulse_primary"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
@@ -408,7 +413,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:text="Log Out"
-                    android:textColor="#dd3c00"
+                    android:textColor="@color/pulse_primary"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -418,7 +423,7 @@
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:src="@android:drawable/ic_menu_close_clear_cancel"
-                    app:tint="#dd3c00"
+                    app:tint="@color/pulse_primary"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
@@ -429,7 +434,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
                 android:text="App Version: 1.0.0"
-                android:textColor="#333333"
+                android:textColor="@color/pulse_text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>

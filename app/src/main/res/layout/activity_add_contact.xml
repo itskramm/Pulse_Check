@@ -5,7 +5,7 @@
     xmlns:tools="http://tools.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pulse_surface_variant"
+    android:background="@color/pulse_background"
     tools:context=".add_contact">
 
     <!-- Top Navigation / Header -->
@@ -16,7 +16,7 @@
         android:layout_marginStart="24dp"
         android:layout_marginTop="50dp"
         android:src="@drawable/setting"
-        app:tint="#0e6995"
+        app:tint="@color/pulse_primary"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -24,8 +24,8 @@
         android:id="@+id/tv_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Trusted Contacts"
-        android:textColor="#dd3c00"
+        android:text="Add Contact"
+        android:textColor="@color/pulse_text_primary"
         android:textSize="22sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="@+id/btnSettings"
@@ -39,7 +39,7 @@
         android:layout_height="32dp"
         android:layout_margin="24dp"
         android:src="@drawable/notifications"
-        app:tint="#0e6995"
+        app:tint="@color/pulse_primary"
         app:layout_constraintBottom_toBottomOf="@+id/btnSettings"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@+id/btnSettings" />
@@ -62,7 +62,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="24dp"
             android:layout_marginBottom="24dp"
-            android:background="@drawable/bg_contact_card"
+            android:background="@drawable/bg_navigation_bar"
             android:orientation="vertical"
             android:padding="24dp">
 
@@ -78,7 +78,7 @@
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:src="@drawable/revert"
-                    app:tint="#0e6995" />
+                    app:tint="@color/pulse_primary" />
 
                 <ImageView
                     android:id="@+id/img_profile_avatar"
@@ -103,7 +103,7 @@
                         android:layout_height="wrap_content"
                         android:background="@null"
                         android:hint="(Name)"
-                        android:textColor="#000000"
+                        android:textColor="@color/pulse_text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
@@ -115,7 +115,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Affiliation: "
-                            android:textColor="#888888"
+                            android:textColor="@color/pulse_text_secondary"
                             android:textSize="12sp" />
                         <EditText
                             android:id="@+id/et_affiliation"
@@ -123,7 +123,7 @@
                             android:layout_height="wrap_content"
                             android:background="@null"
                             android:hint="Family/Friend"
-                            android:textColor="#888888"
+                            android:textColor="@color/pulse_text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -135,7 +135,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Contact: "
-                            android:textColor="#888888"
+                            android:textColor="@color/pulse_text_secondary"
                             android:textSize="12sp" />
                         <EditText
                             android:id="@+id/et_contact_number"
@@ -144,7 +144,7 @@
                             android:background="@null"
                             android:hint="xxxxxxxxxx"
                             android:inputType="phone"
-                            android:textColor="#888888"
+                            android:textColor="@color/pulse_text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -164,7 +164,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Gender"
-                    android:textColor="#A0A0A0"
+                    android:textColor="@color/pulse_text_hint"
                     android:textSize="10sp" />
 
                 <EditText
@@ -173,7 +173,7 @@
                     android:layout_height="wrap_content"
                     android:background="@null"
                     android:hint="Enter Gender"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -192,7 +192,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Email address (for SOS alerts without load)"
-                    android:textColor="#0e6995"
+                    android:textColor="@color/pulse_primary"
                     android:textSize="10sp"
                     android:textStyle="bold" />
 
@@ -203,7 +203,7 @@
                     android:background="@null"
                     android:hint="example@gmail.com"
                     android:inputType="textEmailAddress"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -222,7 +222,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Home address"
-                    android:textColor="#A0A0A0"
+                    android:textColor="@color/pulse_text_hint"
                     android:textSize="10sp" />
 
                 <EditText
@@ -231,7 +231,7 @@
                     android:layout_height="wrap_content"
                     android:background="@null"
                     android:hint="Enter home address"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -250,7 +250,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Work address"
-                    android:textColor="#A0A0A0"
+                    android:textColor="@color/pulse_text_hint"
                     android:textSize="10sp" />
 
                 <EditText
@@ -259,7 +259,7 @@
                     android:layout_height="wrap_content"
                     android:background="@null"
                     android:hint="Enter work address"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -278,7 +278,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Other address"
-                    android:textColor="#A0A0A0"
+                    android:textColor="@color/pulse_text_hint"
                     android:textSize="10sp" />
 
                 <EditText
@@ -287,7 +287,7 @@
                     android:layout_height="wrap_content"
                     android:background="@null"
                     android:hint="Enter other address"
-                    android:textColor="#333333"
+                    android:textColor="@color/pulse_text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -299,10 +299,10 @@
                 android:layout_height="56dp"
                 android:layout_marginTop="24dp"
                 android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_add_button"
+                android:background="@drawable/bg_button_primary"
                 android:text="Add to Contacts"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/white"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
