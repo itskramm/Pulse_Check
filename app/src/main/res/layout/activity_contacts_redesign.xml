@@ -111,7 +111,7 @@
         android:layout_height="@dimen/add_contact_button_height"
         android:layout_marginHorizontal="@dimen/spacing_lg"
         android:layout_marginBottom="@dimen/spacing_md"
-        android:background="@drawable/bg_add_contact_button"
+        android:background="@drawable/bg_button_secondary"
         android:elevation="2dp"
         android:clickable="true"
         android:focusable="true"
