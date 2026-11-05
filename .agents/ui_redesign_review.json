@@ -1,0 +1,24 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "HIGH",
+      "location": "app/src/main/res/drawable/*.xml (50+ files)",
+      "issue": "Drawable XML files contain hardcoded hex colors (#0e6995, #1685B8, #22dd3c00, #D8D8DE, #E3E3E8, #9AA0A6, etc.) instead of @color/ token references. Examples: bg_tutorial_bubble.xml line 3-5, dot_active.xml line 4, bg_step_inactive.xml line 4, bg_input_field.xml line 8, custom_splashbackground.xml lines 4-5, ic_visibility.xml line 6, ic_person_outline.xml line 6, ic_email_outline.xml line 6, ic_lock_outline.xml line 6, ic_arrow_back.xml line 6",
+      "recommendation": "Replace all hardcoded colors with semantic tokens: bg_tutorial_bubble.xml: #0e6995 → @color/pulse_primary; dot_active.xml: #0e6995 → @color/pulse_primary; bg_step_inactive.xml: #D8D8DE → @color/pulse_text_hint; bg_input_field.xml: #E3E3E8 → @color/pulse_input_border; All icon tints: #9AA0A6 → @color/auth_icon or @color/pulse_text_hint; bg_nav_tab_active.xml: #22dd3c00 → @color/pulse_primary with android:alpha='0.13'"
+    },
+    {
+      "severity": "HIGH",
+      "location": "app/src/main/res/layout/ (10 of 12 required screens)",
+      "issue": "Only activity_add_contact.xml and activity_location.xml were updated with color tokens. Requirements specify 12 screens: registration, login, home, map, contacts, contact detail modal, add contact, edit contact, history, alert gallery, profile, settings. Only 2 were modified in commit aedf521. Remaining screens either not reviewed or still contain old color references (e.g., activity_notification.xml uses old bg_add_contact_button drawable)",
+      "recommendation": "Complete the color token migration for all 12 required screens. Update activity_notification.xml to use bg_button_primary instead of bg_add_contact_button. Verify contact detail modal, edit contact form, and alert gallery layouts use color tokens. Document which screens have been updated and provide visual evidence (screenshots) for each."
+    },
+    {
+      "severity": "HIGH",
+      "location": "FcmNotificationSender.kt:64 and SmtpFastEmailSender.kt:107-115",
+      "issue": "Kotlin code contains hardcoded hex color strings. FcmNotificationSender.kt line 64: put('color', '#EF5350'). SmtpFastEmailSender.kt lines 107-115: HTML template contains hardcoded #FFEEF0, #EF5350 in inline styles. These won't respect theme changes or dark mode",
+      "recommendation": "For FCM notifications, use ContextCompat.getColor(context, R.color.pulse_primary) and convert to hex string. For email HTML, either inject token values at runtime using String.format with color resource values, or document that emails always use light theme colors (which is acceptable standard practice for email clients)"
+    }
+  ],
+  "reviewDoc": "/Users/mark/Pulse_Check/.agents/ui_redesign_review.md"
+}

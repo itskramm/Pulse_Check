@@ -122,4 +122,6 @@ object SmtpFastEmailSender {
         </body>
         </html>
     """.trimIndent()
+    // Note: Email HTML uses hardcoded light theme colors (#FFEEF0, #EF5350) as inline styles.
+    // This is standard practice for email clients which don't support external stylesheets or dark mode.
 }

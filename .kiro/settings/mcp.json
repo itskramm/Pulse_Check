@@ -1,8 +1,14 @@
 {
+
   "mcpServers": {
     "pinoyfreecoder": {
-      "url": "https://pinoyfreecoder.com/api/mcp",
-      "disabled": false
+      "url": "https://pinoyfreecoder.com/api/mcp", 
+      "disabled": false, 
+      "cloudflare": {
+       "url": "https://mcp.cloudflare.com/mcp"
+}
+
     }
   }
+
 }

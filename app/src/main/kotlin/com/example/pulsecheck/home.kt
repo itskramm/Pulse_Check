@@ -400,7 +400,7 @@ class home : AppCompatActivity() {
 
             // Job 3: FCM push notification
             lifecycleScope.launch(Dispatchers.IO) {
-                FcmNotificationSender.sendSosNotification(userId, userName, locText, mapsLink)
+                FcmNotificationSender.sendSosNotification(this@home, userId, userName, locText, mapsLink)
             }
 
             // Job 4: Live location push loop

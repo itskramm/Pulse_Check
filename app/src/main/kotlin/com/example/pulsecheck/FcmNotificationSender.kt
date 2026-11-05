@@ -1,6 +1,8 @@
 package com.example.pulsecheck
 
+import android.content.Context
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -37,6 +39,7 @@ object FcmNotificationSender {
      * Topic = "sos_contacts_{userId}" where userId is the user's phone number (URL-safe).
      */
     suspend fun sendSosNotification(
+        context: Context,
         userId: String,
         senderName: String,
         locationText: String,
@@ -53,6 +56,8 @@ object FcmNotificationSender {
 
         try {
             withContext(Dispatchers.IO) {
+                val notificationColor = String.format("#%06X", 0xFFFFFF and ContextCompat.getColor(context, R.color.pulse_primary))
+                
                 val payload = JSONObject().apply {
                     put("to", "/topics/$topic")
                     put("priority", "high")
@@ -61,7 +66,7 @@ object FcmNotificationSender {
                         put("body", body)
                         put("sound", "default")
                         put("icon", "ic_launcher")
-                        put("color", "#EF5350")
+                        put("color", notificationColor)
                     })
                     put("data", JSONObject().apply {
                         put("type", "SOS_ALERT")

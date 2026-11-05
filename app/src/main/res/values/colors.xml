@@ -102,6 +102,14 @@
     <color name="dark4">#3e3e44</color>
     <color name="dark5">#0e6995</color>
 
+    <!-- Video Recording Screen -->
+    <color name="video_background">#000000</color>       <!-- Black for camera preview -->
+    <color name="video_progress_bg">#55FFFFFF</color>    <!-- Semi-transparent white -->
+    <color name="video_text_overlay">#AAFFFFFF</color>   <!-- Semi-transparent white text -->
+
+    <!-- Overlay Backgrounds -->
+    <color name="overlay_background">#99000000</color>   <!-- Semi-transparent black for modal overlays -->
+
     <!-- Auth Screens Colors -->
     <color name="auth_bg">#FFEEF0</color>                 <!-- Soft Pink Background -->
     <color name="auth_bg_gradient">#F5E6E8</color>        <!-- Gradient Bottom -->

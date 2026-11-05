@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="@color/video_background">
 
     <!-- Full-screen camera preview -->
     <androidx.camera.view.PreviewView
@@ -82,14 +82,14 @@
             android:max="5000"
             android:progress="0"
             android:progressTint="@color/pulse_primary"
-            android:progressBackgroundTint="#55FFFFFF" />
+            android:progressBackgroundTint="@color/video_progress_bg" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="Recording 5-second segments continuously"
-            android:textColor="#AAFFFFFF"
+            android:textColor="@color/video_text_overlay"
             android:textSize="12sp" />
     </LinearLayout>
 
