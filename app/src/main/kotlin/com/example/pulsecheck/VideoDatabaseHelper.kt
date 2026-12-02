@@ -24,7 +24,7 @@ class VideoDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "videos.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2  // Incremented for session_id column
         
         // Table name
         private const val TABLE_VIDEOS = "videos"
@@ -37,6 +37,9 @@ class VideoDatabaseHelper(context: Context) :
         private const val COLUMN_FILE_SIZE_BYTES = "file_size_bytes"
         private const val COLUMN_RECORDED_AT = "recorded_at"
         private const val COLUMN_ALERT_ID = "alert_id"
+        private const val COLUMN_SESSION_ID = "session_id"  // NEW: Track which SOS session
+        private const val COLUMN_IS_COMPILATION = "is_compilation"  // NEW: Mark compilation videos
+        private const val COLUMN_SEGMENT_NUMBER = "segment_number"  // NEW: Segment order within session
         private const val COLUMN_SHARED_COUNT = "shared_count"
         private const val COLUMN_UPLOADED_TO_CLOUD = "uploaded_to_cloud"
         private const val COLUMN_CLOUD_URL = "cloud_url"
@@ -56,6 +59,9 @@ class VideoDatabaseHelper(context: Context) :
                 $COLUMN_FILE_SIZE_BYTES INTEGER DEFAULT 0,
                 $COLUMN_RECORDED_AT TEXT NOT NULL,
                 $COLUMN_ALERT_ID INTEGER DEFAULT NULL,
+                $COLUMN_SESSION_ID TEXT DEFAULT NULL,
+                $COLUMN_IS_COMPILATION INTEGER DEFAULT 0,
+                $COLUMN_SEGMENT_NUMBER INTEGER DEFAULT 0,
                 $COLUMN_SHARED_COUNT INTEGER DEFAULT 0,
                 $COLUMN_UPLOADED_TO_CLOUD INTEGER DEFAULT 0,
                 $COLUMN_CLOUD_URL TEXT DEFAULT NULL,
@@ -70,8 +76,17 @@ class VideoDatabaseHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_VIDEOS")
-        onCreate(db)
+        if (oldVersion < 2) {
+            // Add new columns for session tracking and compilation
+            try {
+                db.execSQL("ALTER TABLE $TABLE_VIDEOS ADD COLUMN $COLUMN_SESSION_ID TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE $TABLE_VIDEOS ADD COLUMN $COLUMN_IS_COMPILATION INTEGER DEFAULT 0")
+                db.execSQL("ALTER TABLE $TABLE_VIDEOS ADD COLUMN $COLUMN_SEGMENT_NUMBER INTEGER DEFAULT 0")
+                android.util.Log.d("VideoDB", "Database upgraded to version 2 - added session tracking columns")
+            } catch (e: Exception) {
+                android.util.Log.e("VideoDB", "Error upgrading database", e)
+            }
+        }
     }
 
     /**
@@ -82,6 +97,9 @@ class VideoDatabaseHelper(context: Context) :
      * @param durationMs Recording duration in milliseconds
      * @param fileSizeBytes File size in bytes
      * @param alertId Associated alert history ID (optional)
+     * @param sessionId SOS session identifier for grouping segments
+     * @param isCompilation Whether this is a compiled video (not a segment)
+     * @param segmentNumber Order of this segment within the session (0 for compilations)
      * @param encryptionIV Encryption initialization vector
      * @param viewableByUser Whether user can view (default: false for security)
      * @return Video record ID
@@ -92,6 +110,9 @@ class VideoDatabaseHelper(context: Context) :
         durationMs: Long = 0,
         fileSizeBytes: Long = 0,
         alertId: Int? = null,
+        sessionId: String? = null,
+        isCompilation: Boolean = false,
+        segmentNumber: Int = 0,
         encryptionIV: String? = null,
         viewableByUser: Boolean = false
     ): Long {
@@ -105,6 +126,9 @@ class VideoDatabaseHelper(context: Context) :
             if (alertId != null) {
                 put(COLUMN_ALERT_ID, alertId)
             }
+            put(COLUMN_SESSION_ID, sessionId)
+            put(COLUMN_IS_COMPILATION, if (isCompilation) 1 else 0)
+            put(COLUMN_SEGMENT_NUMBER, segmentNumber)
             put(COLUMN_SHARED_COUNT, 0)
             put(COLUMN_UPLOADED_TO_CLOUD, 0)
             put(COLUMN_IS_ENCRYPTED, 1) // Always encrypted
@@ -113,7 +137,7 @@ class VideoDatabaseHelper(context: Context) :
         }
         
         val id = db.insert(TABLE_VIDEOS, null, values)
-        android.util.Log.d("VideoDB", "Added encrypted video: $fileName (ID: $id, Viewable: $viewableByUser)")
+        android.util.Log.d("VideoDB", "Added video: $fileName (ID: $id, Session: $sessionId, Segment: $segmentNumber, Compilation: $isCompilation)")
         return id
     }
 
@@ -355,6 +379,9 @@ class VideoDatabaseHelper(context: Context) :
             recordedAt = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_RECORDED_AT)),
             alertId = if (cursor.isNull(cursor.getColumnIndexOrThrow(COLUMN_ALERT_ID))) null 
                      else cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_ALERT_ID)),
+            sessionId = try { cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_SESSION_ID)) } catch (e: Exception) { null },
+            isCompilation = try { cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_IS_COMPILATION)) == 1 } catch (e: Exception) { false },
+            segmentNumber = try { cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_SEGMENT_NUMBER)) } catch (e: Exception) { 0 },
             sharedCount = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_SHARED_COUNT)),
             uploadedToCloud = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_UPLOADED_TO_CLOUD)) == 1,
             cloudUrl = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_CLOUD_URL)),
@@ -372,6 +399,100 @@ class VideoDatabaseHelper(context: Context) :
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         return sdf.format(Date())
     }
+
+    /**
+     * Get all video segments for a specific SOS session (excluding compilations)
+     * @param sessionId The SOS session identifier
+     * @return List of segments ordered by segment number
+     */
+    fun getSessionSegments(sessionId: String): List<VideoRecord> {
+        val videos = mutableListOf<VideoRecord>()
+        val db = readableDatabase
+        val cursor: Cursor = db.query(
+            TABLE_VIDEOS,
+            null,
+            "$COLUMN_SESSION_ID = ? AND $COLUMN_IS_COMPILATION = ?",
+            arrayOf(sessionId, "0"),
+            null,
+            null,
+            "$COLUMN_SEGMENT_NUMBER ASC"
+        )
+
+        with(cursor) {
+            while (moveToNext()) {
+                videos.add(cursorToVideoRecord(this))
+            }
+            close()
+        }
+
+        android.util.Log.d("VideoDB", "Found ${videos.size} segments for session $sessionId")
+        return videos
+    }
+
+    /**
+     * Get compilation video for a specific session
+     * @param sessionId The SOS session identifier
+     * @return Compilation video record, or null if not yet created
+     */
+    fun getSessionCompilation(sessionId: String): VideoRecord? {
+        val db = readableDatabase
+        val cursor: Cursor = db.query(
+            TABLE_VIDEOS,
+            null,
+            "$COLUMN_SESSION_ID = ? AND $COLUMN_IS_COMPILATION = ?",
+            arrayOf(sessionId, "1"),
+            null,
+            null,
+            null
+        )
+
+        var video: VideoRecord? = null
+        with(cursor) {
+            if (moveToFirst()) {
+                video = cursorToVideoRecord(this)
+            }
+            close()
+        }
+
+        return video
+    }
+
+    /**
+     * Get all compilations (sorted by newest first)
+     * @return List of compilation videos
+     */
+    fun getAllCompilations(): List<VideoRecord> {
+        val videos = mutableListOf<VideoRecord>()
+        val db = readableDatabase
+        val cursor: Cursor = db.query(
+            TABLE_VIDEOS,
+            null,
+            "$COLUMN_IS_COMPILATION = ?",
+            arrayOf("1"),
+            null,
+            null,
+            "$COLUMN_ID DESC"
+        )
+
+        with(cursor) {
+            while (moveToNext()) {
+                videos.add(cursorToVideoRecord(this))
+            }
+            close()
+        }
+
+        android.util.Log.d("VideoDB", "Found ${videos.size} compilations")
+        return videos
+    }
+
+    /**
+     * Check if a session has a compilation already
+     * @param sessionId The SOS session identifier
+     * @return True if compilation exists
+     */
+    fun hasCompilation(sessionId: String): Boolean {
+        return getSessionCompilation(sessionId) != null
+    }
 }
 
 /**
@@ -385,6 +506,9 @@ data class VideoRecord(
     val fileSizeBytes: Long,
     val recordedAt: String,
     val alertId: Int?,
+    val sessionId: String? = null,
+    val isCompilation: Boolean = false,
+    val segmentNumber: Int = 0,
     val sharedCount: Int,
     val uploadedToCloud: Boolean,
     val cloudUrl: String?,
@@ -452,6 +576,9 @@ fun VideoDatabaseHelper.insertVideo(
     fileName: String,
     filePath: String,
     alertId: String,
+    sessionId: String? = null,
+    segmentNumber: Int = 0,
+    isCompilation: Boolean = false,
     durationMs: Int = 5000,
     isShared: Boolean = true
 ): Long {
@@ -461,6 +588,9 @@ fun VideoDatabaseHelper.insertVideo(
         durationMs      = durationMs.toLong(),
         fileSizeBytes   = 0L,
         alertId         = null,
+        sessionId       = sessionId,
+        isCompilation   = isCompilation,
+        segmentNumber   = segmentNumber,
         encryptionIV    = null,
         viewableByUser  = isShared
     )
@@ -493,6 +623,9 @@ fun VideoDatabaseHelper.getSharedVideos(): List<VideoRecord> {
                     fileSizeBytes  = it.getLong(it.getColumnIndexOrThrow("file_size_bytes")),
                     recordedAt     = it.getString(it.getColumnIndexOrThrow("recorded_at")) ?: "",
                     alertId        = it.getInt(it.getColumnIndexOrThrow("alert_id")),
+                    sessionId      = try { it.getString(it.getColumnIndexOrThrow("session_id")) } catch (e: Exception) { null },
+                    isCompilation  = try { it.getInt(it.getColumnIndexOrThrow("is_compilation")) == 1 } catch (e: Exception) { false },
+                    segmentNumber  = try { it.getInt(it.getColumnIndexOrThrow("segment_number")) } catch (e: Exception) { 0 },
                     sharedCount    = it.getInt(it.getColumnIndexOrThrow("shared_count")),
                     uploadedToCloud= it.getInt(it.getColumnIndexOrThrow("uploaded_to_cloud")) == 1,
                     cloudUrl       = it.getString(it.getColumnIndexOrThrow("cloud_url")),

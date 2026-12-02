@@ -768,6 +768,9 @@ class home : AppCompatActivity() {
                         } finally { retriever.release() }
                     },
                     fileSizeBytes = file.length(),
+                    sessionId = alertId,  // Use alertId as sessionId
+                    isCompilation = false,
+                    segmentNumber = segmentNumber,
                     viewableByUser = true
                 )
                 if (id > 0) videoDb.linkVideoToAlert(id, alertId)
@@ -782,7 +785,7 @@ class home : AppCompatActivity() {
                 }
 
                 android.util.Log.d("PulseCheck",
-                    "✅ Segment $segmentNumber saved to gallery: ${file.absolutePath}")
+                    "✅ Segment $segmentNumber saved to gallery (Session: $alertId): ${file.absolutePath}")
 
             } catch (e: Exception) {
                 android.util.Log.e("PulseCheck", "Failed to save segment to gallery: ${e.message}")
