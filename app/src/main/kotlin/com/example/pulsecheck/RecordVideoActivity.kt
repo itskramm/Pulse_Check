@@ -178,10 +178,26 @@ class RecordVideoActivity : AppCompatActivity() {
                     isShared = true  // visible to contacts in gallery
                 )
                 db.close()
-                val result = if (id > 0) CloudVideoUploader.upload(applicationContext, id, uri, fileName,
-                    SEGMENT_DURATION_MS, alertId) else Result.failure(IllegalStateException("Could not save video"))
-                runOnUiThread {
-                    tvStatus.text = if (result.isSuccess) "Segment saved to cloud" else "Saved locally; cloud upload failed"
+                
+                if (id > 0) {
+                    // Schedule upload with WorkManager instead of direct upload
+                    val sessionManager = SessionManager(applicationContext)
+                    
+                    VideoUploadScheduler.scheduleUpload(
+                        context = applicationContext,
+                        videoId = id,
+                        sessionId = alertId,
+                        filePath = uri,
+                        wifiOnly = sessionManager.isWifiOnlyUpload()
+                    )
+                    
+                    runOnUiThread {
+                        tvStatus.text = "Segment queued for upload"
+                    }
+                } else {
+                    runOnUiThread {
+                        tvStatus.text = "Saved locally (upload failed)"
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {

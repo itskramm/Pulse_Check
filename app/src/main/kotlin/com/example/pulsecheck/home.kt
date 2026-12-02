@@ -994,7 +994,7 @@ class home : AppCompatActivity() {
     }
     
     /**
-     * Upload compiled video to cloud storage
+     * Upload compiled video to cloud storage using WorkManager
      */
     private suspend fun uploadCompilationToCloud(sessionId: String, compiledFile: File) {
         try {
@@ -1013,37 +1013,6 @@ class home : AppCompatActivity() {
                 return
             }
             
-            // Edge case 4: Check network availability
-            if (!CompilationUploader.isNetworkAvailable(applicationContext)) {
-                Log.w("PulseCheck", "No network connection - compilation saved locally")
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        this@home,
-                        "Compilation saved locally (no internet)",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                // Queue for later upload when network is available
-                // TODO: Implement background upload queue
-                return
-            }
-            
-            // Edge case 5: WiFi-only setting check
-            if (session.isWifiOnlyUpload() && !CompilationUploader.isWiFiConnected(applicationContext)) {
-                Log.d("PulseCheck", "WiFi-only enabled but not on WiFi - compilation saved locally")
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        this@home,
-                        "Compilation saved (waiting for WiFi)",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                // TODO: Queue for upload when WiFi is available
-                return
-            }
-            
-            Log.d("PulseCheck", "☁️ Starting cloud upload for compilation")
-            
             // Get video ID from database
             val videoDb = VideoDatabaseHelper(applicationContext)
             val compilation = videoDb.getSessionCompilation(sessionId)
@@ -1054,49 +1023,39 @@ class home : AppCompatActivity() {
                 return
             }
             
-            // Upload to cloud with retry logic
-            val uploadResult = CompilationUploader.uploadCompilation(
-                applicationContext,
-                compilation.id,
-                compiledFile,
-                sessionId
+            // Schedule upload with WorkManager - handles network/WiFi constraints automatically
+            VideoUploadScheduler.scheduleUpload(
+                context = applicationContext,
+                videoId = compilation.id,
+                sessionId = sessionId,
+                filePath = compiledFile.absolutePath,
+                wifiOnly = session.isWifiOnlyUpload()
             )
             
-            uploadResult.onSuccess { cloudUrl ->
-                Log.d("PulseCheck", "✅ Upload successful: $cloudUrl")
-                
-                // Respect auto-send setting before sending to contacts
-                if (session.isAutoSendEnabled()) {
-                    sendCompilationToContacts(sessionId, cloudUrl)
+            Log.d("PulseCheck", "✅ Upload scheduled for compilation (video ID: ${compilation.id})")
+            
+            withContext(Dispatchers.Main) {
+                val message = if (session.isWifiOnlyUpload()) {
+                    "Upload queued (WiFi-only enabled)"
                 } else {
-                    Log.d("PulseCheck", "Auto-send disabled - compilation uploaded but not sent")
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            this@home,
-                            "Compilation uploaded (auto-send off)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    "Upload queued for background"
                 }
-                
-            }.onFailure { error ->
-                Log.e("PulseCheck", "❌ Upload failed", error)
-                
-                // Edge case 6: Upload failed but compilation is saved locally
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        this@home,
-                        "Compilation saved locally (upload failed)",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                
-                // Keep compilation available locally
-                // TODO: Retry upload in background when network improves
+                Toast.makeText(
+                    this@home,
+                    message,
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             
         } catch (e: Exception) {
-            Log.e("PulseCheck", "Error uploading compilation", e)
+            Log.e("PulseCheck", "Error scheduling compilation upload", e)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    this@home,
+                    "Compilation saved locally",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
     
