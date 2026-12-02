@@ -1,6 +1,5 @@
 package com.example.pulsecheck
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import com.example.pulsecheck.api.client.SessionManager
@@ -48,13 +47,10 @@ object CloudVideoUploader {
             client.newCall(upload).execute().use { response ->
                 if (!response.isSuccessful) error("Video upload failed (${response.code})")
             }
+            // Update database with cloud URL using Room-based method
             val db = VideoDatabaseHelper(context)
-            try {
-                db.writableDatabase.update("videos", ContentValues().apply {
-                    put("uploaded_to_cloud", 1)
-                    put("cloud_url", "$BASE/api/videos/$remoteId/file")
-                }, "id = ?", arrayOf(localId.toString()))
-            } finally { db.close() }
+            db.updateVideoCloudStatus(localId, "$BASE/api/videos/$remoteId/file")
+            db.close()
         } finally { temporary?.delete() }
     }
 }

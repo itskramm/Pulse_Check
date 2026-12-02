@@ -100,16 +100,8 @@ object VideoCompilationService {
         return try {
             val videoDb = VideoDatabaseHelper(context)
             
-            // Update the segment to mark it as compilation
-            val values = android.content.ContentValues().apply {
-                put("is_compilation", 1)
-            }
-            videoDb.writableDatabase.update(
-                "videos", 
-                values, 
-                "id = ?", 
-                arrayOf(segment.id.toString())
-            )
+            // Update the segment to mark it as compilation using Room-based method
+            videoDb.markSegmentAsCompilation(segment.id)
             videoDb.close()
             
             Log.d(TAG, "Marked single segment as compilation")

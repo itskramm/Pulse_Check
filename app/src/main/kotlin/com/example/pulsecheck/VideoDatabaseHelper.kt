@@ -111,6 +111,18 @@ class VideoDatabaseHelper(context: Context) {
     }
 
     /**
+     * Mark a video segment as a compilation
+     * Used when only one segment exists and no merge is needed
+     */
+    fun markSegmentAsCompilation(videoId: Long) = runBlocking {
+        val video = videoDao.getVideoById(videoId)
+        if (video != null) {
+            videoDao.updateVideo(video.copy(isCompilation = 1))
+            android.util.Log.d("VideoDB", "Marked video $videoId as compilation")
+        }
+    }
+
+    /**
      * Get all videos ordered by newest first
      */
     fun getAllVideos(): List<VideoRecord> = runBlocking {

@@ -1,6 +1,5 @@
 package com.example.pulsecheck
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -223,20 +222,12 @@ object CompilationUploader {
     
     /**
      * Update database with cloud URL after successful upload
+     * Uses Room-based method for type-safe database access
      */
     private fun updateDatabaseWithCloudUrl(context: Context, videoId: Long, cloudUrl: String) {
         try {
             val db = VideoDatabaseHelper(context)
-            val values = ContentValues().apply {
-                put("uploaded_to_cloud", 1)
-                put("cloud_url", cloudUrl)
-            }
-            db.writableDatabase.update(
-                "videos",
-                values,
-                "id = ?",
-                arrayOf(videoId.toString())
-            )
+            db.updateVideoCloudStatus(videoId, cloudUrl)
             db.close()
             Log.d(TAG, "Database updated with cloud URL for video $videoId")
         } catch (e: Exception) {
