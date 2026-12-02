@@ -51,6 +51,14 @@ data class HomeUiState(
     val lastKnownLocation: Location? = null
 )
 
+/**
+ * Tracks call completion state for sequential calling.
+ */
+private data class CallCompletionTracker(
+    var isComplete: Boolean = false,
+    var wasConnected: Boolean = false
+)
+
 class HomeViewModel(
     application: Application,
     private val sessionManager: SessionManager,
@@ -70,6 +78,15 @@ class HomeViewModel(
         private set
     private var locationPushJob: Job? = null
     private var callJob: Job? = null
+    
+    // Call handler resource management (BLOCKER 2 fix)
+    private var currentCallHandler: SosCallHandler? = null
+    private var currentPhoneStateListener: PhoneStateListener? = null
+    private var currentTelephonyManager: TelephonyManager? = null
+    
+    // Call state filtering flag (BLOCKER 3 fix)
+    private var expectingCallConnection = false
+    private var expectingCallTimestamp = 0L
 
     init {
         startLocationUpdates()
@@ -167,12 +184,35 @@ class HomeViewModel(
         locationPushJob = null
         callJob?.cancel()
         callJob = null
+        
+        // Cleanup call handler resources (BLOCKER 2 fix)
+        cleanupCallResources()
+        
         sessionManager.setSosActive(false)
         _uiState.update { it.copy(
             isCounting = false,
             sosStatusColor = R.color.text_primary
         )}
         refreshContactCount()
+    }
+    
+    /**
+     * Cleanup call handler and phone state listener resources.
+     * Prevents memory leaks and resource exhaustion.
+     */
+    private fun cleanupCallResources() {
+        currentPhoneStateListener?.let { listener ->
+            currentTelephonyManager?.listen(listener, PhoneStateListener.LISTEN_NONE)
+            Log.d("SOS_CALL", "Phone state listener unregistered")
+        }
+        currentPhoneStateListener = null
+        currentTelephonyManager = null
+        
+        currentCallHandler?.shutdown()
+        currentCallHandler = null
+        
+        expectingCallConnection = false
+        expectingCallTimestamp = 0L
     }
 
     private fun triggerSOS(reason: String) {
@@ -181,17 +221,27 @@ class HomeViewModel(
 
     /**
      * Initiates an automated call to a contact and plays emergency message when connected.
+     * 
+     * IMPORTANT LIMITATIONS (BLOCKER 4):
+     * - Calls CANNOT be terminated programmatically by the app (Android API restriction)
+     * - User must manually hang up each call
+     * - If user is incapacitated, calls will remain active, blocking the phone line
+     * - Sequential calling requires previous call to end before next call can connect
+     * 
+     * @param completionTracker Tracks when call completes for sequential calling (BLOCKER 5 fix)
      */
     private suspend fun initiateAutomatedCall(
         context: Context,
         contact: contact,
         userName: String,
-        locationText: String
+        locationText: String,
+        completionTracker: CallCompletionTracker
     ) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             Log.w("SOS_CALL", "CALL_PHONE permission not granted")
+            completionTracker.isComplete = true
             return
         }
 
@@ -199,47 +249,97 @@ class HomeViewModel(
             PackageManager.PERMISSION_GRANTED
         ) {
             Log.w("SOS_CALL", "READ_PHONE_STATE permission not granted")
+            completionTracker.isComplete = true
             return
         }
 
         val phoneNumber = formatPhoneNumber(contact.getNumber())
         Log.d("SOS_CALL", "Initiating call to ${contact.getName()} at $phoneNumber")
 
+        // Cleanup previous call resources before starting new call (BLOCKER 2 fix)
+        cleanupCallResources()
+
         try {
-            // Create SOS call handler
+            // Create new SOS call handler
             val callHandler = SosCallHandler(context, userName, locationText)
+            currentCallHandler = callHandler
+            
             val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+            currentTelephonyManager = telephonyManager
+            
+            // Set expectingCallConnection flag to filter call state events (BLOCKER 3 fix)
+            expectingCallConnection = true
+            expectingCallTimestamp = System.currentTimeMillis()
             
             // Set up phone state listener
             val phoneStateListener = object : PhoneStateListener() {
                 override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                    // Filter: only process if we're expecting a connection and within timeout (BLOCKER 3 fix)
+                    val isExpected = expectingCallConnection && 
+                                   (System.currentTimeMillis() - expectingCallTimestamp) < 10000
+                    
                     when (state) {
                         TelephonyManager.CALL_STATE_IDLE -> {
-                            Log.d("SOS_CALL", "Call ended or not started")
+                            Log.d("SOS_CALL", "Call state IDLE")
+                            // Only mark complete if we had connected (BLOCKER 5 fix)
+                            if (completionTracker.wasConnected) {
+                                Log.d("SOS_CALL", "Call ended after connection")
+                                completionTracker.isComplete = true
+                                
+                                // Cleanup after brief delay (BLOCKER 1 fix)
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    telephonyManager.listen(this, PhoneStateListener.LISTEN_NONE)
+                                    callHandler.shutdown()
+                                    expectingCallConnection = false
+                                    Log.d("SOS_CALL", "Resources cleaned up after call ended")
+                                }, 1000)
+                            }
                         }
                         TelephonyManager.CALL_STATE_RINGING -> {
-                            Log.d("SOS_CALL", "Call ringing...")
+                            if (isExpected) {
+                                Log.d("SOS_CALL", "Call ringing...")
+                            }
                         }
                         TelephonyManager.CALL_STATE_OFFHOOK -> {
-                            Log.d("SOS_CALL", "Call connected - playing emergency message")
-                            // Call connected, play voice message
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                callHandler.playEmergencyMessage()
-                            }, 2000) // Wait 2 seconds for call to stabilize
-                            
-                            // End call after 30 seconds
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                callHandler.shutdown()
-                                telephonyManager.listen(this, PhoneStateListener.LISTEN_NONE)
-                                Log.d("SOS_CALL", "Call handler shutdown")
-                            }, 30000)
+                            // Only play message if this is our expected SOS call (BLOCKER 3 fix)
+                            if (isExpected) {
+                                Log.d("SOS_CALL", "Call connected - playing emergency message")
+                                expectingCallConnection = false // Clear flag immediately
+                                completionTracker.wasConnected = true
+                                
+                                // Play voice message with retry logic (BLOCKER 6 fix)
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    callHandler.playEmergencyMessage(retriesRemaining = 5)
+                                }, 2000) // Wait 2 seconds for call to stabilize
+                                
+                                // Shutdown handler after 30 seconds (call remains active - BLOCKER 4)
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    callHandler.shutdown()
+                                    Log.d("SOS_CALL", "Call handler shutdown (call still active - user must hang up)")
+                                }, 30000)
+                            } else {
+                                Log.d("SOS_CALL", "Call state OFFHOOK but not expected SOS call - ignoring")
+                            }
                         }
                     }
                 }
             }
+            
+            currentPhoneStateListener = phoneStateListener
 
-            // Register listener
+            // Register listener (BLOCKER 1 fix: will be unregistered in all paths)
             telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
+            
+            // Safety timeout to unregister listener if call never connects (BLOCKER 1 fix)
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!completionTracker.isComplete && !completionTracker.wasConnected) {
+                    Log.d("SOS_CALL", "Call timeout - no connection established")
+                    telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE)
+                    callHandler.shutdown()
+                    expectingCallConnection = false
+                    completionTracker.isComplete = true
+                }
+            }, 60000) // 60 second timeout
 
             // Place the call
             val callIntent = Intent(Intent.ACTION_CALL).apply {
@@ -252,8 +352,14 @@ class HomeViewModel(
             
         } catch (e: SecurityException) {
             Log.e("SOS_CALL", "Permission denied for call to ${contact.getName()}", e)
+            // Cleanup on exception (BLOCKER 1 fix)
+            cleanupCallResources()
+            completionTracker.isComplete = true
         } catch (e: Exception) {
             Log.e("SOS_CALL", "Failed to initiate call to ${contact.getName()}", e)
+            // Cleanup on exception (BLOCKER 1 fix)
+            cleanupCallResources()
+            completionTracker.isComplete = true
         }
     }
 
@@ -375,12 +481,37 @@ class HomeViewModel(
                 contacts.forEach { contact ->
                     if (contact.getNumber().isNotBlank()) {
                         try {
+                            // Create completion tracker for this call (BLOCKER 5 fix)
+                            val tracker = CallCompletionTracker()
+                            
                             withContext(Dispatchers.Main) {
-                                initiateAutomatedCall(context, contact, userName, locText)
+                                initiateAutomatedCall(context, contact, userName, locText, tracker)
                             }
-                            kotlinx.coroutines.delay(30000) // Wait 30 seconds between calls
+                            
+                            // Wait for call to actually complete, not just initiate (BLOCKER 5 fix)
+                            var elapsed = 0L
+                            while (!tracker.isComplete && elapsed < 60000) {
+                                kotlinx.coroutines.delay(1000)
+                                elapsed += 1000
+                            }
+                            
+                            if (tracker.isComplete) {
+                                if (tracker.wasConnected) {
+                                    Log.d("SOS_CALL", "Call to ${contact.getName()} completed successfully")
+                                } else {
+                                    Log.d("SOS_CALL", "Call to ${contact.getName()} did not connect (timeout/no answer)")
+                                }
+                            } else {
+                                Log.w("SOS_CALL", "Call to ${contact.getName()} timeout - moving to next contact")
+                            }
+                            
+                            // Brief delay between calls
+                            kotlinx.coroutines.delay(5000)
+                            
                         } catch (e: Exception) {
                             Log.e("SOS_CALL", "Call failed for ${contact.getName()}", e)
+                            // Brief delay before next contact even on error
+                            kotlinx.coroutines.delay(5000)
                         }
                     } else {
                         Log.d("SOS_CALL", "Skipping ${contact.getName()} - no phone number")
@@ -620,5 +751,8 @@ class HomeViewModel(
         locationPushJob?.cancel()
         callJob?.cancel()
         locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
+        
+        // Cleanup call resources to prevent leaks
+        cleanupCallResources()
     }
 }

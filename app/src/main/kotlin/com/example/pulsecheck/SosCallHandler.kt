@@ -62,10 +62,18 @@ class SosCallHandler(
     /**
      * Play emergency voice message during active call.
      * Should be called when call state changes to OFFHOOK (call connected).
+     * Implements retry logic if TTS is not ready yet.
      */
-    fun playEmergencyMessage() {
+    fun playEmergencyMessage(retriesRemaining: Int = 5) {
         if (!isReady) {
-            Log.w("SosCallHandler", "TTS not ready yet")
+            if (retriesRemaining > 0) {
+                Log.w("SosCallHandler", "TTS not ready, retrying... ($retriesRemaining attempts left)")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    playEmergencyMessage(retriesRemaining - 1)
+                }, 1000)
+            } else {
+                Log.e("SosCallHandler", "TTS failed to initialize after retries - no message played!")
+            }
             return
         }
         
