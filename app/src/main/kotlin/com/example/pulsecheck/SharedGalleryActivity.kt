@@ -118,7 +118,18 @@ class SharedGalleryActivity : AppCompatActivity() {
                 } else {
                     tvEmpty.visibility = View.GONE
                     recyclerView.visibility = View.VISIBLE
-                    tvTitle.text = if (ownMode) "Alert gallery (${videos.size})" else "Shared Videos (${videos.size})"
+                    
+                    // Separate compilations from segments
+                    val compilations = videos.filter { it.isCompilation }
+                    val segments = videos.filter { !it.isCompilation }
+                    val totalVideos = compilations.size + segments.size
+                    
+                    tvTitle.text = if (ownMode) {
+                        "Alert gallery ($totalVideos videos)"
+                    } else {
+                        "Shared Videos ($totalVideos)"
+                    }
+                    
                     recyclerView.adapter = GalleryAdapter(videos)
                 }
             }
@@ -183,13 +194,22 @@ class SharedGalleryActivity : AppCompatActivity() {
     inner class GalleryAdapter(private val videos: List<VideoRecord>) :
         RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val rows: List<Any> = buildList {
-            val groups = videos.groupBy { video ->
-                val formats = listOf("yyyy-MM-dd HH:mm:ss", "MMM d, yyyy HH:mm")
-                val date = formats.firstNotNullOfOrNull { pattern ->
-                    try { java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).parse(video.recordedAt) }
-                    catch (_: Exception) { null }
+            // Sort: compilations first, then segments
+            val sorted = videos.sortedWith(compareByDescending<VideoRecord> { it.isCompilation }
+                .thenByDescending { it.id })
+            
+            val groups = sorted.groupBy { video ->
+                // Add special header for compilations
+                if (video.isCompilation) {
+                    "📹 Compilations"
+                } else {
+                    val formats = listOf("yyyy-MM-dd HH:mm:ss", "MMM d, yyyy HH:mm")
+                    val date = formats.firstNotNullOfOrNull { pattern ->
+                        try { java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).parse(video.recordedAt) }
+                        catch (_: Exception) { null }
+                    }
+                    if (date == null) "🎥 Other recordings" else java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault()).format(date)
                 }
-                if (date == null) "Other recordings" else java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault()).format(date)
             }
             groups.forEach { (date, items) -> add(date); addAll(items) }
         }
@@ -213,9 +233,19 @@ class SharedGalleryActivity : AppCompatActivity() {
             if (row is String) { (holder.itemView as TextView).text = row; return }
             val video = row as VideoRecord
             val card = holder as GalleryViewHolder
-            card.tvName.text = video.fileName
+            
+            // Show compilation badge
+            if (video.isCompilation) {
+                card.tvName.text = "📹 ${video.fileName}"
+                card.tvDuration.text = "${video.durationMs / 1000}s compilation"
+                card.tvDuration.setTextColor(getColor(R.color.pulse_primary))
+            } else {
+                card.tvName.text = video.fileName
+                card.tvDuration.text = if (video.durationMs > 0) "${video.durationMs / 1000}s" else ""
+                card.tvDuration.setTextColor(getColor(R.color.pulse_text_hint))
+            }
+            
             card.tvDate.text = video.recordedAt
-            card.tvDuration.text = if (video.durationMs > 0) "${video.durationMs / 1000}s" else ""
             val source: Any = if (video.filePath.startsWith("content://") || video.filePath.startsWith("http"))
                 Uri.parse(video.filePath) else java.io.File(video.filePath)
             Glide.with(card.itemView.context).load(source).placeholder(android.R.drawable.ic_media_play)
