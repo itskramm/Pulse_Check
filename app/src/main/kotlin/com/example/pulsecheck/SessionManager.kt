@@ -69,6 +69,58 @@ class SessionManager(context: Context) {
         editor.remove(KEY_PATH_DISTANCE).remove(KEY_PATH_DURATION).remove(KEY_PATH_POINTS).apply()
     }
 
+    // ── Video Compilation Settings ──────────────────────────────────────────
+    
+    /**
+     * Enable/disable automatic video compilation after SOS
+     * Default: true
+     */
+    fun setAutoCompilationEnabled(enabled: Boolean) = 
+        editor.putBoolean(KEY_AUTO_COMPILATION, enabled).apply()
+    
+    fun isAutoCompilationEnabled() = 
+        prefs.getBoolean(KEY_AUTO_COMPILATION, true)
+    
+    /**
+     * Enable/disable automatic cloud upload of compilations
+     * Default: true
+     */
+    fun setAutoUploadEnabled(enabled: Boolean) = 
+        editor.putBoolean(KEY_AUTO_UPLOAD, enabled).apply()
+    
+    fun isAutoUploadEnabled() = 
+        prefs.getBoolean(KEY_AUTO_UPLOAD, true)
+    
+    /**
+     * Enable/disable automatic sending compilations to contacts
+     * Default: true
+     */
+    fun setAutoSendEnabled(enabled: Boolean) = 
+        editor.putBoolean(KEY_AUTO_SEND, enabled).apply()
+    
+    fun isAutoSendEnabled() = 
+        prefs.getBoolean(KEY_AUTO_SEND, true)
+    
+    /**
+     * Upload on WiFi only (don't use mobile data)
+     * Default: false (upload on any network)
+     */
+    fun setWifiOnlyUpload(enabled: Boolean) = 
+        editor.putBoolean(KEY_WIFI_ONLY, enabled).apply()
+    
+    fun isWifiOnlyUpload() = 
+        prefs.getBoolean(KEY_WIFI_ONLY, false)
+    
+    /**
+     * Keep individual 5-second clips after compilation
+     * Default: true (keep both)
+     */
+    fun setKeepIndividualClips(enabled: Boolean) = 
+        editor.putBoolean(KEY_KEEP_CLIPS, enabled).apply()
+    
+    fun shouldKeepIndividualClips() = 
+        prefs.getBoolean(KEY_KEEP_CLIPS, true)
+
     companion object {
         private const val PREF_NAME = "PulseCheckPrefs"
         private const val KEY_LOGGED_IN = "logged_in"
@@ -86,5 +138,12 @@ class SessionManager(context: Context) {
         private const val KEY_PATH_DISTANCE = "path_distance"
         private const val KEY_PATH_DURATION = "path_duration"
         private const val KEY_PATH_POINTS = "path_points"
+        
+        // Video compilation settings
+        private const val KEY_AUTO_COMPILATION = "auto_compilation_enabled"
+        private const val KEY_AUTO_UPLOAD = "auto_upload_enabled"
+        private const val KEY_AUTO_SEND = "auto_send_enabled"
+        private const val KEY_WIFI_ONLY = "wifi_only_upload"
+        private const val KEY_KEEP_CLIPS = "keep_individual_clips"
     }
 }

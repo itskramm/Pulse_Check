@@ -181,6 +181,10 @@ class home : AppCompatActivity() {
             closeMenus()
             startActivity(Intent(this, SharedGalleryActivity::class.java).putExtra(SharedGalleryActivity.EXTRA_OWN_MODE, true))
         }
+        settingsCard.findViewById<View>(R.id.btn_video_settings)?.setOnClickListener {
+            closeMenus()
+            showVideoSettingsDialog()
+        }
         settingsCard.findViewById<View>(R.id.btn_logout)?.setOnClickListener {
             closeMenus()
             confirmLogout()
@@ -699,6 +703,83 @@ class home : AppCompatActivity() {
     private fun showEmailSetupDialog() {
         Toast.makeText(this, "Email SOS setup is available in settings.", Toast.LENGTH_SHORT).show()
     }
+    
+    /**
+     * Show video compilation settings dialog
+     */
+    private fun showVideoSettingsDialog() {
+        // Create switches programmatically for the dialog
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(60, 40, 60, 20)
+        }
+        
+        // Auto-compile switch
+        val switchAutoCompile = SwitchCompat(this).apply {
+            text = "Auto-create compilation"
+            isChecked = session.isAutoCompilationEnabled()
+            setPadding(0, 20, 0, 20)
+        }
+        
+        // Auto-upload switch
+        val switchAutoUpload = SwitchCompat(this).apply {
+            text = "Auto-upload to cloud"
+            isChecked = session.isAutoUploadEnabled()
+            setPadding(0, 20, 0, 20)
+        }
+        
+        // Auto-send switch
+        val switchAutoSend = SwitchCompat(this).apply {
+            text = "Auto-send to contacts"
+            isChecked = session.isAutoSendEnabled()
+            setPadding(0, 20, 0, 20)
+        }
+        
+        // WiFi-only switch
+        val switchWifiOnly = SwitchCompat(this).apply {
+            text = "Upload on WiFi only"
+            isChecked = session.isWifiOnlyUpload()
+            setPadding(0, 20, 0, 20)
+        }
+        
+        // Keep clips switch
+        val switchKeepClips = SwitchCompat(this).apply {
+            text = "Keep individual clips"
+            isChecked = session.shouldKeepIndividualClips()
+            setPadding(0, 20, 0, 20)
+        }
+        
+        // Add all switches to layout
+        layout.addView(switchAutoCompile)
+        layout.addView(switchAutoUpload)
+        layout.addView(switchAutoSend)
+        layout.addView(switchWifiOnly)
+        layout.addView(switchKeepClips)
+        
+        // Build dialog
+        AlertDialog.Builder(this)
+            .setTitle("📹 Video Compilation Settings")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                // Save all settings
+                session.setAutoCompilationEnabled(switchAutoCompile.isChecked)
+                session.setAutoUploadEnabled(switchAutoUpload.isChecked)
+                session.setAutoSendEnabled(switchAutoSend.isChecked)
+                session.setWifiOnlyUpload(switchWifiOnly.isChecked)
+                session.setKeepIndividualClips(switchKeepClips.isChecked)
+                
+                Toast.makeText(this, "✅ Video settings saved", Toast.LENGTH_SHORT).show()
+                
+                Log.d("PulseCheck", "Video settings updated: " +
+                    "AutoCompile=${switchAutoCompile.isChecked}, " +
+                    "AutoUpload=${switchAutoUpload.isChecked}, " +
+                    "AutoSend=${switchAutoSend.isChecked}, " +
+                    "WiFiOnly=${switchWifiOnly.isChecked}, " +
+                    "KeepClips=${switchKeepClips.isChecked}")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     private fun confirmLogout() {
         AlertDialog.Builder(this)
@@ -798,9 +879,12 @@ class home : AppCompatActivity() {
         videoRecorder?.stopRecording()
         videoRecorder = null
         
-        // Trigger automatic compilation after recording stops
-        if (currentSosAlertId.isNotBlank()) {
+        // Check if auto-compilation is enabled before triggering
+        if (currentSosAlertId.isNotBlank() && session.isAutoCompilationEnabled()) {
             triggerAutomaticCompilation(currentSosAlertId)
+        } else if (currentSosAlertId.isNotBlank()) {
+            Log.d("PulseCheck", "Auto-compilation disabled - segments saved individually")
+            Toast.makeText(this, "Video segments saved", Toast.LENGTH_SHORT).show()
         }
     }
     
@@ -913,7 +997,20 @@ class home : AppCompatActivity() {
      */
     private suspend fun uploadCompilationToCloud(sessionId: String, compiledFile: File) {
         try {
-            Log.d("PulseCheck", "☁️ Starting cloud upload for compilation")
+            Log.d("PulseCheck", "☁️ Checking upload settings for compilation")
+            
+            // Respect auto-upload setting
+            if (!session.isAutoUploadEnabled()) {
+                Log.d("PulseCheck", "Auto-upload disabled - compilation saved locally only")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Compilation saved locally (auto-upload off)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return
+            }
             
             // Edge case 4: Check network availability
             if (!CompilationUploader.isNetworkAvailable(applicationContext)) {
@@ -930,8 +1027,21 @@ class home : AppCompatActivity() {
                 return
             }
             
-            // Edge case 5: WiFi-only setting check (will be implemented in Task 8)
-            // For now, we upload on any network
+            // Edge case 5: WiFi-only setting check
+            if (session.isWifiOnlyUpload() && !CompilationUploader.isWiFiConnected(applicationContext)) {
+                Log.d("PulseCheck", "WiFi-only enabled but not on WiFi - compilation saved locally")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Compilation saved (waiting for WiFi)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                // TODO: Queue for upload when WiFi is available
+                return
+            }
+            
+            Log.d("PulseCheck", "☁️ Starting cloud upload for compilation")
             
             // Get video ID from database
             val videoDb = VideoDatabaseHelper(applicationContext)
@@ -954,8 +1064,19 @@ class home : AppCompatActivity() {
             uploadResult.onSuccess { cloudUrl ->
                 Log.d("PulseCheck", "✅ Upload successful: $cloudUrl")
                 
-                // Task 5: Send compilation to emergency contacts
-                sendCompilationToContacts(sessionId, cloudUrl)
+                // Respect auto-send setting before sending to contacts
+                if (session.isAutoSendEnabled()) {
+                    sendCompilationToContacts(sessionId, cloudUrl)
+                } else {
+                    Log.d("PulseCheck", "Auto-send disabled - compilation uploaded but not sent")
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@home,
+                            "Compilation uploaded (auto-send off)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
                 
             }.onFailure { error ->
                 Log.e("PulseCheck", "❌ Upload failed", error)
