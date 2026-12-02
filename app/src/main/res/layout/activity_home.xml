@@ -326,7 +326,7 @@
                 <ImageView android:layout_width="24dp" android:layout_height="24dp"
                     android:src="@android:drawable/ic_menu_gallery" app:tint="@color/pulse_primary"/>
             </LinearLayout>
-does 
+
             <!-- Video Settings -->
             <LinearLayout android:id="@+id/btn_video_settings"
                 android:layout_width="match_parent" android:layout_height="48dp"
