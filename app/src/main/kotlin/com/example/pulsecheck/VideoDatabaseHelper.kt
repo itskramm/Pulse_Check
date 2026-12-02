@@ -455,7 +455,7 @@ fun VideoDatabaseHelper.insertVideo(
     durationMs: Int = 5000,
     isShared: Boolean = true
 ): Long {
-    return addVideo(
+    val id = addVideo(
         filePath        = filePath,
         fileName        = fileName,
         durationMs      = durationMs.toLong(),
@@ -464,6 +464,8 @@ fun VideoDatabaseHelper.insertVideo(
         encryptionIV    = null,
         viewableByUser  = isShared
     )
+    if (id > 0) linkVideoToAlert(id, alertId)
+    return id
 }
 
 /**

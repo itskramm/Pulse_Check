@@ -30,6 +30,10 @@ class History : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_history)
+        findViewById<android.view.View>(R.id.btn_alert_gallery).setOnClickListener {
+            startActivity(android.content.Intent(this, SharedGalleryActivity::class.java)
+                .putExtra(SharedGalleryActivity.EXTRA_OWN_MODE, true))
+        }
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { view, insets ->
             val bars: Insets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)

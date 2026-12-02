@@ -100,6 +100,12 @@ class ContactMapViewActivity : AppCompatActivity() {
             fetchInitialLocation()
         }
 
+        findViewById<View>(R.id.btnContactGallery).setOnClickListener {
+            startActivity(android.content.Intent(this, SharedGalleryActivity::class.java).apply {
+                putExtra(SharedGalleryActivity.EXTRA_RECEIVED_MODE, true)
+            })
+        }
+
         // Refresh button
         findViewById<View>(R.id.btnRefresh).setOnClickListener {
             fetchInitialLocation()

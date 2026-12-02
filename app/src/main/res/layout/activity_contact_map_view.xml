@@ -93,6 +93,13 @@
                 android:textColor="@color/pulse_text_secondary"
                 android:textSize="13sp" />
 
+            <Button
+                android:id="@+id/btnContactGallery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Videos"
+                android:contentDescription="Open received videos" />
+
             <ImageView
                 android:id="@+id/btnRefresh"
                 android:layout_width="32dp"

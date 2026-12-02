@@ -12,11 +12,21 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import androidx.lifecycle.lifecycleScope
 
 class SharedGalleryActivity : AppCompatActivity() {
+    companion object { const val EXTRA_RECEIVED_MODE = "received_mode"; const val EXTRA_OWN_MODE = "own_mode" }
+    private val ownMode by lazy { intent.getBooleanExtra(EXTRA_OWN_MODE, false) }
+    private val receivedMode by lazy { intent.getBooleanExtra(EXTRA_RECEIVED_MODE, false) }
+    private val importVideo = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) importReceivedVideo(uri)
+    }
+
 
     private lateinit var recyclerView: RecyclerView
-    private lateinit var tvEmpty: TextView
+    private lateinit var tvEmpty: View
     private lateinit var tvTitle: TextView
     private lateinit var btnBack: ImageView
 
@@ -31,15 +41,75 @@ class SharedGalleryActivity : AppCompatActivity() {
 
         btnBack.setOnClickListener { finish() }
 
-        recyclerView.layoutManager = GridLayoutManager(this, 2)
+        recyclerView.layoutManager = GridLayoutManager(this, 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) =
+                    if ((recyclerView.adapter as? GalleryAdapter)?.isHeading(position) == true) 2 else 1
+            }
+        }
+        if (ownMode) {
+            tvTitle.text = "Alert gallery"
+            findViewById<TextView>(R.id.tvEmptyTitle).text = "No recordings yet"
+            findViewById<TextView>(R.id.tvEmptyHint).text = "Recordings will appear here"
+        }
+        if (receivedMode) {
+            tvTitle.text = "Received videos"
+            findViewById<TextView>(R.id.tvEmptyTitle).text = "No received videos yet"
+            findViewById<TextView>(R.id.tvEmptyHint).text = "Import a video shared with you"
+            findViewById<View>(R.id.btnImportVideo).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { importVideo.launch(arrayOf("video/*")) }
+            }
+        }
 
-        loadSharedVideos()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (receivedMode) loadReceivedVideos() else loadSharedVideos()
+    }
+
+    private fun loadReceivedVideos() {
+        val files = java.io.File(filesDir, "received_videos").listFiles()
+            ?.filter { it.isFile && it.extension == "mp4" }
+            ?.sortedByDescending { it.lastModified() }.orEmpty()
+        val formatter = java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.getDefault())
+        val videos = files.mapIndexed { index, file ->
+            VideoRecord(index.toLong(), file.absolutePath, file.name,
+                0L, file.length(), formatter.format(java.util.Date(file.lastModified())),
+                null, 0, false, null, null, false, null, true)
+        }
+        tvTitle.text = "Received videos (${videos.size})"
+        tvEmpty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
+        recyclerView.visibility = if (videos.isEmpty()) View.GONE else View.VISIBLE
+        recyclerView.adapter = GalleryAdapter(videos)
+    }
+
+    private fun importReceivedVideo(uri: Uri) {
+        Toast.makeText(this, "Importing video…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launchWhenStarted {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(filesDir, "received_videos").apply { mkdirs() }
+                    val file = java.io.File(dir, "Received_${System.currentTimeMillis()}.mp4")
+                    try {
+                        val input = contentResolver.openInputStream(uri) ?: error("Cannot open video")
+                        input.use { source -> file.outputStream().use { source.copyTo(it) } }
+                        require(file.length() > 0) { "Video is empty" }
+                    } catch (e: Exception) { file.delete(); throw e }
+                }
+            }
+            result.onSuccess { loadReceivedVideos() }.onFailure {
+                Toast.makeText(this@SharedGalleryActivity, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun loadSharedVideos() {
         Thread {
             val db = VideoDatabaseHelper(this)
-            val videos = db.getSharedVideos()  // only videos marked as shared
+            val videos = if (ownMode) db.getAllVideos() else db.getSharedVideos()
+            db.close()
 
             runOnUiThread {
                 if (videos.isEmpty()) {
@@ -48,55 +118,121 @@ class SharedGalleryActivity : AppCompatActivity() {
                 } else {
                     tvEmpty.visibility = View.GONE
                     recyclerView.visibility = View.VISIBLE
-                    tvTitle.text = "Shared Videos (${videos.size})"
+                    tvTitle.text = if (ownMode) "Alert gallery (${videos.size})" else "Shared Videos (${videos.size})"
                     recyclerView.adapter = GalleryAdapter(videos)
                 }
             }
         }.start()
     }
 
+    private fun playClips(clips: List<VideoRecord>, start: Int) {
+        val player = android.widget.VideoView(this)
+        val controller = android.widget.MediaController(this)
+        player.setMediaController(controller)
+        controller.setAnchorView(player)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Recorded clips")
+            .setView(player)
+            .apply { if (!receivedMode) setPositiveButton("Share compilation") { _, _ -> exportCompilation(clips) } }
+            .setNegativeButton("Close", null)
+            .create()
+        var index = start
+        fun playCurrent() {
+            val path = clips[index].filePath
+            val uri = if (path.startsWith("content://") || path.startsWith("http")) Uri.parse(path)
+                else Uri.fromFile(java.io.File(path))
+            player.setVideoURI(uri)
+            player.start()
+        }
+        player.setOnCompletionListener {
+            if (++index < clips.size) playCurrent()
+        }
+        player.setOnErrorListener { _, _, _ ->
+            Toast.makeText(this, "Unable to play this clip", Toast.LENGTH_SHORT).show()
+            true
+        }
+        dialog.setOnDismissListener { player.stopPlayback() }
+        dialog.show()
+        playCurrent()
+    }
+
+    private fun exportCompilation(clips: List<VideoRecord>) {
+        Toast.makeText(this, "Preparing compilation…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launchWhenStarted {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { VideoCompilation.create(applicationContext, clips) }
+            }
+            result.onSuccess { file ->
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    this@SharedGalleryActivity, "$packageName.fileprovider", file
+                )
+                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(android.content.Intent.createChooser(share, "Share compilation"))
+            }.onFailure {
+                Toast.makeText(this@SharedGalleryActivity, "Could not compile clips: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     // ── Adapter ──────────────────────────────────────────────────────────────
 
     inner class GalleryAdapter(private val videos: List<VideoRecord>) :
-        RecyclerView.Adapter<GalleryAdapter.GalleryViewHolder>() {
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GalleryViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_shared_video, parent, false)
-            return GalleryViewHolder(view)
+        RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private val rows: List<Any> = buildList {
+            val groups = videos.groupBy { video ->
+                val formats = listOf("yyyy-MM-dd HH:mm:ss", "MMM d, yyyy HH:mm")
+                val date = formats.firstNotNullOfOrNull { pattern ->
+                    try { java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).parse(video.recordedAt) }
+                    catch (_: Exception) { null }
+                }
+                if (date == null) "Other recordings" else java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault()).format(date)
+            }
+            groups.forEach { (date, items) -> add(date); addAll(items) }
         }
-
-        override fun onBindViewHolder(holder: GalleryViewHolder, position: Int) {
-            val video = videos[position]
-
-            holder.tvName.text = "Segment ${position + 1}"
-            holder.tvDate.text = video.recordedAt ?: "Unknown date"
-            holder.tvDuration.text = "${(video.durationMs ?: 5000) / 1000}s"
-
-            // Load video thumbnail via Glide
-            Glide.with(holder.itemView.context)
-                .load(Uri.parse(video.filePath))
-                .placeholder(android.R.drawable.ic_media_play)
-                .centerCrop()
-                .into(holder.ivThumbnail)
-
-            holder.itemView.setOnClickListener {
-                Toast.makeText(
-                    this@SharedGalleryActivity,
-                    "Playing: ${video.fileName}",
-                    Toast.LENGTH_SHORT
-                ).show()
-                // TODO: open VideoPlayerActivity(video.filePath)
+        fun isHeading(position: Int) = rows[position] is String
+        override fun getItemViewType(position: Int) = if (isHeading(position)) 0 else 1
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            if (viewType == 0) {
+                val heading = TextView(parent.context).apply {
+                    setTextColor(getColor(R.color.pulse_text_primary))
+                    textSize = 16f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    val density = resources.displayMetrics.density
+                    setPadding((10 * density).toInt(), (20 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+                }
+                return object : RecyclerView.ViewHolder(heading) {}
+            }
+            return GalleryViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_shared_video, parent, false))
+        }
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val row = rows[position]
+            if (row is String) { (holder.itemView as TextView).text = row; return }
+            val video = row as VideoRecord
+            val card = holder as GalleryViewHolder
+            card.tvName.text = video.fileName
+            card.tvDate.text = video.recordedAt
+            card.tvDuration.text = if (video.durationMs > 0) "${video.durationMs / 1000}s" else ""
+            val source: Any = if (video.filePath.startsWith("content://") || video.filePath.startsWith("http"))
+                Uri.parse(video.filePath) else java.io.File(video.filePath)
+            Glide.with(card.itemView.context).load(source).placeholder(android.R.drawable.ic_media_play)
+                .centerCrop().into(card.ivThumbnail)
+            card.itemView.setOnClickListener {
+                val clips = video.notes?.takeIf { it.startsWith("alert:") }?.let { session ->
+                    videos.filter { it.notes == session }.sortedBy { it.fileName }
+                } ?: listOf(video)
+                playClips(clips, clips.indexOf(video).coerceAtLeast(0))
             }
         }
-
-        override fun getItemCount() = videos.size
-
+        override fun getItemCount() = rows.size
         inner class GalleryViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val ivThumbnail: ImageView = view.findViewById(R.id.ivThumbnail)
-            val tvName: TextView       = view.findViewById(R.id.tvVideoName)
-            val tvDate: TextView       = view.findViewById(R.id.tvVideoDate)
-            val tvDuration: TextView   = view.findViewById(R.id.tvDuration)
+            val tvName: TextView = view.findViewById(R.id.tvVideoName)
+            val tvDate: TextView = view.findViewById(R.id.tvVideoDate)
+            val tvDuration: TextView = view.findViewById(R.id.tvDuration)
         }
     }
 }

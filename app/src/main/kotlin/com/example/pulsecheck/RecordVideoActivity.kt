@@ -33,9 +33,11 @@ class RecordVideoActivity : AppCompatActivity() {
     private var recording: Recording? = null
     private var countDownTimer: CountDownTimer? = null
     private var segmentCount = 0
+    private var recordingActive = true
+    private val sessionId = "record_${System.currentTimeMillis()}"
 
     companion object {
-        private const val SEGMENT_DURATION_MS = 5000L
+        private const val SEGMENT_DURATION_MS = 15000L
         private const val CAMERA_PERMISSION_REQUEST = 2001
         private const val FILENAME_FORMAT = "yyyy-MM-dd-HH-mm-ss-SSS"
     }
@@ -126,7 +128,7 @@ class RecordVideoActivity : AppCompatActivity() {
                     is VideoRecordEvent.Start -> startCountdown()
                     is VideoRecordEvent.Finalize -> {
                         if (!event.hasError()) {
-                            onSegmentSaved(name)
+                            onSegmentSaved(name, event.outputResults.outputUri.toString())
                         }
                     }
                     else -> {}
@@ -151,33 +153,35 @@ class RecordVideoActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun onSegmentSaved(name: String) {
+    private fun onSegmentSaved(name: String, uri: String) {
         Toast.makeText(this, "✅ Segment $segmentCount saved", Toast.LENGTH_SHORT).show()
 
         // Upload to Supabase in background
-        uploadToGallery(name)
+        uploadToGallery(name, uri)
 
         // Auto-start next 5-second segment simultaneously
-        startNextSegment()
+        if (recordingActive) startNextSegment()
     }
 
-    private fun uploadToGallery(fileName: String) {
+    private fun uploadToGallery(fileName: String, uri: String) {
         // Upload to Supabase storage so contacts can see it in SharedGalleryActivity
-        val session = SessionManager(this)
-        val alertId = System.currentTimeMillis().toString()
+        val alertId = sessionId
 
         Thread {
             try {
                 val db = VideoDatabaseHelper(this)
-                db.insertVideo(
+                val id = db.insertVideo(
                     fileName = fileName,
-                    filePath = "Movies/PulseCheck/$fileName.mp4",
+                    filePath = uri,
                     alertId = alertId,
                     durationMs = SEGMENT_DURATION_MS.toInt(),
                     isShared = true  // visible to contacts in gallery
                 )
+                db.close()
+                val result = if (id > 0) CloudVideoUploader.upload(applicationContext, id, uri, fileName,
+                    SEGMENT_DURATION_MS, alertId) else Result.failure(IllegalStateException("Could not save video"))
                 runOnUiThread {
-                    tvStatus.text = "Segment $segmentCount saved & shared"
+                    tvStatus.text = if (result.isSuccess) "Segment saved to cloud" else "Saved locally; cloud upload failed"
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -188,6 +192,7 @@ class RecordVideoActivity : AppCompatActivity() {
     }
 
     private fun stopRecording() {
+        recordingActive = false
         countDownTimer?.cancel()
         recording?.stop()
         recording = null

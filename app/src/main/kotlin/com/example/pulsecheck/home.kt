@@ -178,7 +178,7 @@ class home : AppCompatActivity() {
         }
         settingsCard.findViewById<View>(R.id.btn_video_evidence)?.setOnClickListener {
             closeMenus()
-            startActivity(Intent(this, VideoGalleryActivity::class.java))
+            startActivity(Intent(this, SharedGalleryActivity::class.java).putExtra(SharedGalleryActivity.EXTRA_OWN_MODE, true))
         }
         settingsCard.findViewById<View>(R.id.btn_logout)?.setOnClickListener {
             closeMenus()
@@ -219,8 +219,8 @@ class home : AppCompatActivity() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     switchArmed = true
-                    currentSosAlertId = "SOS_${System.currentTimeMillis()}"
                     cancelCountdown()
+                    currentSosAlertId = "SOS_${System.currentTimeMillis()}"
                     pulseAnimation?.onPressed()
                     startContinuousVideoRecording()
                     btnDeadMansSwitch.alpha = 0.6f
@@ -728,7 +728,7 @@ class home : AppCompatActivity() {
         if (videoRecorder != null) return
 
         // Generate a session-level alert ID shared across all segments this hold
-        val sosAlertId = "SOS_${System.currentTimeMillis()}"
+        val sosAlertId = currentSosAlertId
 
         videoRecorder = VideoRecorderHelper(this).also { recorder ->
             recorder.startRecording(object : VideoRecorderHelper.RecordingCallback {
@@ -758,36 +758,31 @@ class home : AppCompatActivity() {
             try {
                 val videoDb = VideoDatabaseHelper(this)
 
-                // Copy to public Movies/PulseCheck directory so gallery can load thumbnails
-                val publicDir = java.io.File(
-                    android.os.Environment.getExternalStoragePublicDirectory(
-                        android.os.Environment.DIRECTORY_MOVIES), "PulseCheck"
+                val id = videoDb.addVideo(
+                    filePath = file.absolutePath,
+                    fileName = file.name,
+                    durationMs = android.media.MediaMetadataRetriever().let { retriever ->
+                        try {
+                            retriever.setDataSource(file.absolutePath)
+                            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        } finally { retriever.release() }
+                    },
+                    fileSizeBytes = file.length(),
+                    viewableByUser = true
                 )
-                publicDir.mkdirs()
-                val destFile = java.io.File(publicDir, file.name)
-                file.copyTo(destFile, overwrite = true)
-
-                // Insert into DB — viewableByUser = true makes it visible in SharedGalleryActivity
-                videoDb.addVideo(
-                    filePath       = destFile.absolutePath,
-                    fileName       = file.name,
-                    durationMs     = 5000L,
-                    fileSizeBytes  = destFile.length(),
-                    alertId        = null,
-                    encryptionIV   = null,
-                    viewableByUser = true   // ← contacts can see this
-                )
-
-                // Notify Android MediaStore so it shows up in the gallery app too
-                android.media.MediaScannerConnection.scanFile(
-                    this,
-                    arrayOf(destFile.absolutePath),
-                    arrayOf("video/mp4"),
-                    null
-                )
+                if (id > 0) videoDb.linkVideoToAlert(id, alertId)
+                videoDb.close()
+                if (id > 0) {
+                    val upload = CloudVideoUploader.upload(applicationContext, id, file.absolutePath, file.name,
+                        android.media.MediaMetadataRetriever().let { retriever ->
+                            try { retriever.setDataSource(file.absolutePath); retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L }
+                            finally { retriever.release() }
+                        }, alertId)
+                    upload.onFailure { android.util.Log.w("PulseCheck", "Video saved locally; cloud upload failed", it) }
+                }
 
                 android.util.Log.d("PulseCheck",
-                    "✅ Segment $segmentNumber saved to gallery: ${destFile.absolutePath}")
+                    "✅ Segment $segmentNumber saved to gallery: ${file.absolutePath}")
 
             } catch (e: Exception) {
                 android.util.Log.e("PulseCheck", "Failed to save segment to gallery: ${e.message}")
