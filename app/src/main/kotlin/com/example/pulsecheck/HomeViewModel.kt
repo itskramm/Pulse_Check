@@ -6,9 +6,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.net.Uri
 import android.os.Build
 import android.os.CountDownTimer
+import android.os.Handler
+import android.os.Looper
+import android.telephony.PhoneStateListener
 import android.telephony.SmsManager
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -174,6 +179,84 @@ class HomeViewModel(
         dispatchSOS(reason)
     }
 
+    /**
+     * Initiates an automated call to a contact and plays emergency message when connected.
+     */
+    private suspend fun initiateAutomatedCall(
+        context: Context,
+        contact: contact,
+        userName: String,
+        locationText: String
+    ) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w("SOS_CALL", "CALL_PHONE permission not granted")
+            return
+        }
+
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w("SOS_CALL", "READ_PHONE_STATE permission not granted")
+            return
+        }
+
+        val phoneNumber = formatPhoneNumber(contact.getNumber())
+        Log.d("SOS_CALL", "Initiating call to ${contact.getName()} at $phoneNumber")
+
+        try {
+            // Create SOS call handler
+            val callHandler = SosCallHandler(context, userName, locationText)
+            val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+            
+            // Set up phone state listener
+            val phoneStateListener = object : PhoneStateListener() {
+                override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                    when (state) {
+                        TelephonyManager.CALL_STATE_IDLE -> {
+                            Log.d("SOS_CALL", "Call ended or not started")
+                        }
+                        TelephonyManager.CALL_STATE_RINGING -> {
+                            Log.d("SOS_CALL", "Call ringing...")
+                        }
+                        TelephonyManager.CALL_STATE_OFFHOOK -> {
+                            Log.d("SOS_CALL", "Call connected - playing emergency message")
+                            // Call connected, play voice message
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                callHandler.playEmergencyMessage()
+                            }, 2000) // Wait 2 seconds for call to stabilize
+                            
+                            // End call after 30 seconds
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                callHandler.shutdown()
+                                telephonyManager.listen(this, PhoneStateListener.LISTEN_NONE)
+                                Log.d("SOS_CALL", "Call handler shutdown")
+                            }, 30000)
+                        }
+                    }
+                }
+            }
+
+            // Register listener
+            telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
+
+            // Place the call
+            val callIntent = Intent(Intent.ACTION_CALL).apply {
+                data = Uri.parse("tel:$phoneNumber")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(callIntent)
+            
+            Log.d("SOS_CALL", "Call initiated to ${contact.getName()}")
+            
+        } catch (e: SecurityException) {
+            Log.e("SOS_CALL", "Permission denied for call to ${contact.getName()}", e)
+        } catch (e: Exception) {
+            Log.e("SOS_CALL", "Failed to initiate call to ${contact.getName()}", e)
+        }
+    }
+
     private fun dispatchSOS(reason: String) {
         val context = getApplication<Application>()
         viewModelScope.launch(Dispatchers.Main) {
@@ -280,6 +363,31 @@ class HomeViewModel(
                     }
                     kotlinx.coroutines.delay(10_000L)
                 }
+            }
+
+            // Job 5: Automated Calls
+            callJob?.cancel()
+            callJob = viewModelScope.launch(Dispatchers.IO) {
+                kotlinx.coroutines.delay(2000) // Wait 2 seconds before starting calls
+                
+                Log.d("SOS_CALL", "Starting automated calls to ${contacts.size} contacts")
+                
+                contacts.forEach { contact ->
+                    if (contact.getNumber().isNotBlank()) {
+                        try {
+                            withContext(Dispatchers.Main) {
+                                initiateAutomatedCall(context, contact, userName, locText)
+                            }
+                            kotlinx.coroutines.delay(30000) // Wait 30 seconds between calls
+                        } catch (e: Exception) {
+                            Log.e("SOS_CALL", "Call failed for ${contact.getName()}", e)
+                        }
+                    } else {
+                        Log.d("SOS_CALL", "Skipping ${contact.getName()} - no phone number")
+                    }
+                }
+                
+                Log.d("SOS_CALL", "Automated calls sequence completed")
             }
         }
     }

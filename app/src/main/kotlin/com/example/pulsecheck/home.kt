@@ -314,6 +314,10 @@ class home : AppCompatActivity() {
                 PackageManager.PERMISSION_GRANTED) add(Manifest.permission.ACCESS_FINE_LOCATION)
             if (ContextCompat.checkSelfPermission(this@home, Manifest.permission.CAMERA) != 
                 PackageManager.PERMISSION_GRANTED) add(Manifest.permission.CAMERA)
+            if (ContextCompat.checkSelfPermission(this@home, Manifest.permission.CALL_PHONE) != 
+                PackageManager.PERMISSION_GRANTED) add(Manifest.permission.CALL_PHONE)
+            if (ContextCompat.checkSelfPermission(this@home, Manifest.permission.READ_PHONE_STATE) != 
+                PackageManager.PERMISSION_GRANTED) add(Manifest.permission.READ_PHONE_STATE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(this@home, Manifest.permission.READ_MEDIA_VIDEO) !=
                 PackageManager.PERMISSION_GRANTED) add(Manifest.permission.READ_MEDIA_VIDEO)
