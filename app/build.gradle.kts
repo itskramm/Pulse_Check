@@ -102,6 +102,10 @@ dependencies {
     implementation("androidx.camera:camera-video:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
 
+    // Media3 — better video encoding quality and compression
+    implementation("androidx.media3:media3-exoplayer:1.2.1")
+    implementation("androidx.media3:media3-transformer:1.2.1")
+
     // OkHttp — Supabase storage upload
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

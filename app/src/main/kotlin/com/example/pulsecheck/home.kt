@@ -813,7 +813,7 @@ class home : AppCompatActivity() {
         // Generate a session-level alert ID shared across all segments this hold
         val sosAlertId = currentSosAlertId
 
-        videoRecorder = VideoRecorderHelper(this).also { recorder ->
+        videoRecorder = VideoRecorderHelper(this, this).also { recorder ->
             recorder.startRecording(object : VideoRecorderHelper.RecordingCallback {
 
                 override fun onRecordingStarted() {

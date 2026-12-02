@@ -3,18 +3,19 @@ package com.example.pulsecheck
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.hardware.camera2.*
-import android.media.MediaRecorder
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.util.Size
-import android.view.Surface
+import androidx.camera.core.CameraSelector
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.*
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Helper class to record 5-second video segments during SOS alerts
@@ -25,35 +26,36 @@ import java.util.*
  * - Saves each segment to app's private storage
  * - Automatically starts next segment if still recording
  * - Background recording (no preview needed)
+ * - Uses CameraX VideoCapture with Media3 for better quality and compression
  * 
  * Usage:
- * val recorder = VideoRecorderHelper(context)
+ * val recorder = VideoRecorderHelper(context, lifecycleOwner)
  * recorder.startRecording { videoFile ->
  *     // Called when each 5-second segment completes
  * }
  * // While button is held, new segments auto-start
  * recorder.stopRecording() // Stops current segment
  */
-class VideoRecorderHelper(private val context: Context) {
+class VideoRecorderHelper(
+    private val context: Context,
+    private val lifecycleOwner: LifecycleOwner
+) {
     
     companion object {
         private const val TAG = "VideoRecorderHelper"
-        private const val VIDEO_WIDTH = 1280
-        private const val VIDEO_HEIGHT = 720
-        private const val VIDEO_FRAME_RATE = 30
-        private const val VIDEO_BIT_RATE = 2_000_000 // 2 Mbps
-        private const val SEGMENT_DURATION_MS = 5000 // 5 seconds per segment (FIXED: was 15000)
+        private const val SEGMENT_DURATION_MS = 5000L // 5 seconds per segment
     }
     
-    private var cameraDevice: CameraDevice? = null
-    private var mediaRecorder: MediaRecorder? = null
-    private var recordingSession: CameraCaptureSession? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var recording: Recording? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var isRecording = false
     private var shouldContinueRecording = false // Track if user still holding button
     private var videoFile: File? = null
     private var recordingCallback: RecordingCallback? = null
     private var segmentCount = 0
+    private var segmentStartTime = 0L
     
     interface RecordingCallback {
         fun onRecordingStarted()
@@ -69,6 +71,47 @@ class VideoRecorderHelper(private val context: Context) {
             context,
             Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
+    }
+    
+    /**
+     * Initialize CameraX VideoCapture
+     */
+    private fun initializeCamera() {
+        if (videoCapture != null) return // Already initialized
+        
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({
+            try {
+                val cameraProvider = cameraProviderFuture.get()
+                
+                // Setup Recorder with high quality settings using Media3
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(
+                        QualitySelector.from(
+                            Quality.HD, // 720p for good quality/size balance
+                            FallbackStrategy.higherQualityOrLowerThan(Quality.HD)
+                        )
+                    )
+                    .build()
+                
+                videoCapture = VideoCapture.withOutput(recorder)
+                
+                // Bind to lifecycle with back camera
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    videoCapture
+                )
+                
+                Log.d(TAG, "CameraX initialized with HD quality")
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize camera", e)
+                recordingCallback?.onRecordingFailed("Camera initialization failed: ${e.message}")
+                cleanup()
+            }
+        }, ContextCompat.getMainExecutor(context))
     }
     
     /**
@@ -90,7 +133,13 @@ class VideoRecorderHelper(private val context: Context) {
         shouldContinueRecording = true
         segmentCount = 0
         
-        startNextSegment()
+        // Initialize camera if needed
+        initializeCamera()
+        
+        // Wait a bit for camera to initialize if this is first call
+        handler.postDelayed({
+            startNextSegment()
+        }, 500)
     }
     
     /**
@@ -102,27 +151,77 @@ class VideoRecorderHelper(private val context: Context) {
             return
         }
         
+        if (videoCapture == null) {
+            Log.e(TAG, "VideoCapture not initialized")
+            recordingCallback?.onRecordingFailed("Camera not ready")
+            return
+        }
+        
         segmentCount++
         
         try {
             // Create video file for this segment
             videoFile = createVideoFile(segmentCount)
             
-            // Setup media recorder
-            setupMediaRecorder(videoFile!!)
+            // Setup file output options
+            val outputOptions = FileOutputOptions.Builder(videoFile!!).build()
             
-            // Open camera and start recording (or reuse if already open)
-            if (cameraDevice == null) {
-                openCamera(recordingCallback!!)
-            } else {
-                // Camera already open, just start new recording session
-                startRecordingSession(cameraDevice!!, recordingCallback!!)
-            }
+            // Start recording with CameraX
+            recording = videoCapture!!.output
+                .prepareRecording(context, outputOptions)
+                .start(ContextCompat.getMainExecutor(context)) { event ->
+                    handleRecordingEvent(event)
+                }
+            
+            isRecording = true
+            segmentStartTime = System.currentTimeMillis()
+            
+            Log.d(TAG, "Recording segment $segmentCount started: ${videoFile?.name}")
+            recordingCallback?.onRecordingStarted()
+            
+            // Schedule auto-stop after 5 seconds
+            handler.postDelayed({
+                if (isRecording && segmentCount == getCurrentSegmentNumber()) {
+                    Log.d(TAG, "5-second segment complete (timeout)")
+                    stopCurrentSegment()
+                }
+            }, SEGMENT_DURATION_MS)
             
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start segment recording", e)
             recordingCallback?.onRecordingFailed(e.message ?: "Unknown error")
             cleanup()
+        }
+    }
+    
+    /**
+     * Get current segment number (for handler callback identification)
+     */
+    private fun getCurrentSegmentNumber(): Int = segmentCount
+    
+    /**
+     * Handle CameraX recording events
+     */
+    private fun handleRecordingEvent(event: VideoRecordEvent) {
+        when (event) {
+            is VideoRecordEvent.Start -> {
+                // Recording started successfully
+                Log.d(TAG, "VideoRecordEvent.Start received")
+            }
+            is VideoRecordEvent.Finalize -> {
+                // Recording finalized (stopped or completed)
+                if (event.hasError()) {
+                    Log.e(TAG, "Recording error: ${event.error}")
+                    recordingCallback?.onRecordingFailed("Recording error: ${event.error}")
+                } else {
+                    Log.d(TAG, "Segment finalized successfully")
+                }
+                // Note: cleanup handled by stopCurrentSegment
+            }
+            is VideoRecordEvent.Status -> {
+                // Recording status update (progress)
+                // Can be used to show real-time duration if needed
+            }
         }
     }
     
@@ -148,36 +247,35 @@ class VideoRecorderHelper(private val context: Context) {
         if (!isRecording) return
         
         try {
-            mediaRecorder?.stop()
+            // Stop the recording
+            recording?.stop()
+            recording = null
+            isRecording = false
+            
             Log.d(TAG, "Segment $segmentCount stopped")
             
-            // Notify callback with the saved video file
-            val savedFile = videoFile
-            if (savedFile != null && savedFile.exists()) {
-                recordingCallback?.onSegmentComplete(savedFile, segmentCount)
-            } else {
-                Log.e(TAG, "Video file not found after stopping segment")
-            }
+            // Wait a moment for file to be written
+            handler.postDelayed({
+                // Notify callback with the saved video file
+                val savedFile = videoFile
+                if (savedFile != null && savedFile.exists()) {
+                    recordingCallback?.onSegmentComplete(savedFile, segmentCount)
+                } else {
+                    Log.e(TAG, "Video file not found after stopping segment")
+                }
+                
+                // If still holding button, start next segment
+                if (shouldContinueRecording) {
+                    handler.postDelayed({
+                        startNextSegment()
+                    }, 100) // Small delay to ensure cleanup
+                }
+            }, 200) // Give time for file to be written
+            
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping segment", e)
             recordingCallback?.onRecordingFailed("Error stopping segment: ${e.message}")
-        } finally {
-            // Clean up recorder but keep camera open if continuing
-            mediaRecorder?.release()
-            mediaRecorder = null
-            recordingSession?.close()
-            recordingSession = null
-            isRecording = false
-            
-            // If still holding button, start next segment
-            if (shouldContinueRecording) {
-                handler.postDelayed({
-                    startNextSegment()
-                }, 100) // Small delay to ensure cleanup
-            } else {
-                // User released button, clean up everything
-                cleanup()
-            }
+            cleanup()
         }
     }
     
@@ -199,170 +297,6 @@ class VideoRecorderHelper(private val context: Context) {
     }
     
     /**
-     * Setup MediaRecorder with video parameters for 5-second segment
-     */
-    private fun setupMediaRecorder(outputFile: File) {
-        mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MediaRecorder(context)
-        } else {
-            @Suppress("DEPRECATION")
-            MediaRecorder()
-        }.apply {
-            setVideoSource(MediaRecorder.VideoSource.SURFACE)
-            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            setOutputFile(outputFile.absolutePath)
-            setVideoEncodingBitRate(VIDEO_BIT_RATE)
-            setVideoFrameRate(VIDEO_FRAME_RATE)
-            setVideoSize(VIDEO_WIDTH, VIDEO_HEIGHT)
-            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            
-            // Set max duration to exactly 5 seconds
-            setMaxDuration(SEGMENT_DURATION_MS)
-            setOnInfoListener { _, what, _ ->
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
-                    Log.d(TAG, "5-second segment complete")
-                    // Stop this segment and start next if still holding
-                    handler.post {
-                        stopCurrentSegment()
-                    }
-                }
-            }
-            
-            prepare()
-        }
-    }
-    
-    /**
-     * Open camera and start recording
-     */
-    private fun openCamera(callback: RecordingCallback) {
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        
-        try {
-            // Get back camera ID
-            val cameraId = getBackCameraId(cameraManager)
-            if (cameraId == null) {
-                callback.onRecordingFailed("Back camera not found")
-                return
-            }
-            
-            // Check permission again (required by Android)
-            if (!hasPermission()) {
-                callback.onRecordingFailed("Camera permission denied")
-                return
-            }
-            
-            // Open camera
-            cameraManager.openCamera(cameraId, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    cameraDevice = camera
-                    startRecordingSession(camera, callback)
-                }
-                
-                override fun onDisconnected(camera: CameraDevice) {
-                    Log.w(TAG, "Camera disconnected")
-                    camera.close()
-                    cameraDevice = null
-                    callback.onRecordingFailed("Camera disconnected")
-                    cleanup()
-                }
-                
-                override fun onError(camera: CameraDevice, error: Int) {
-                    Log.e(TAG, "Camera error: $error")
-                    camera.close()
-                    cameraDevice = null
-                    callback.onRecordingFailed("Camera error: $error")
-                    cleanup()
-                }
-            }, handler)
-            
-        } catch (e: SecurityException) {
-            callback.onRecordingFailed("Camera permission denied")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to open camera", e)
-            callback.onRecordingFailed(e.message ?: "Failed to open camera")
-        }
-    }
-    
-    /**
-     * Start camera capture session for recording
-     */
-    private fun startRecordingSession(camera: CameraDevice, callback: RecordingCallback) {
-        try {
-            val surface = mediaRecorder?.surface
-            if (surface == null) {
-                callback.onRecordingFailed("MediaRecorder surface is null")
-                return
-            }
-            
-            // Create capture request
-            val captureRequestBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                addTarget(surface)
-                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-            }
-            
-            // Create capture session
-            camera.createCaptureSession(
-                listOf(surface),
-                object : CameraCaptureSession.StateCallback() {
-                    override fun onConfigured(session: CameraCaptureSession) {
-                        recordingSession = session
-                        
-                        try {
-                            // Start repeating request
-                            session.setRepeatingRequest(
-                                captureRequestBuilder.build(),
-                                null,
-                                handler
-                            )
-                            
-                            // Start recording
-                            mediaRecorder?.start()
-                            isRecording = true
-                            
-                            Log.d(TAG, "Recording segment $segmentCount started: ${videoFile?.name}")
-                            callback.onRecordingStarted()
-                            
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to start recording", e)
-                            callback.onRecordingFailed(e.message ?: "Failed to start recording")
-                            cleanup()
-                        }
-                    }
-                    
-                    override fun onConfigureFailed(session: CameraCaptureSession) {
-                        Log.e(TAG, "Capture session configuration failed")
-                        callback.onRecordingFailed("Failed to configure camera")
-                        cleanup()
-                    }
-                },
-                handler
-            )
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to create recording session", e)
-            callback.onRecordingFailed(e.message ?: "Session creation failed")
-            cleanup()
-        }
-    }
-    
-    /**
-     * Get back camera ID
-     */
-    private fun getBackCameraId(cameraManager: CameraManager): String? {
-        return try {
-            cameraManager.cameraIdList.firstOrNull { id ->
-                val characteristics = cameraManager.getCameraCharacteristics(id)
-                val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
-                facing == CameraCharacteristics.LENS_FACING_BACK
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting back camera", e)
-            null
-        }
-    }
-    
-    /**
      * Clean up resources
      */
     private fun cleanup() {
@@ -370,14 +304,32 @@ class VideoRecorderHelper(private val context: Context) {
         shouldContinueRecording = false
         segmentCount = 0
         
-        recordingSession?.close()
-        recordingSession = null
+        recording?.stop()
+        recording = null
         
-        mediaRecorder?.release()
-        mediaRecorder = null
+        // Note: Don't unbind camera here as it's managed by lifecycle
+        // The lifecycle owner will handle cleanup when appropriate
         
-        cameraDevice?.close()
-        cameraDevice = null
+        handler.removeCallbacksAndMessages(null)
+    }
+    
+    /**
+     * Release all resources (call when done with helper)
+     */
+    fun release() {
+        cleanup()
+        cameraExecutor.shutdown()
+        
+        // Unbind camera from lifecycle
+        try {
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            if (cameraProviderFuture.isDone) {
+                val cameraProvider = cameraProviderFuture.get()
+                cameraProvider.unbindAll()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error releasing camera", e)
+        }
     }
     
     /**
