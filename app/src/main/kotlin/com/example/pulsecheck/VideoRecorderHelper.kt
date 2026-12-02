@@ -42,7 +42,7 @@ class VideoRecorderHelper(private val context: Context) {
         private const val VIDEO_HEIGHT = 720
         private const val VIDEO_FRAME_RATE = 30
         private const val VIDEO_BIT_RATE = 2_000_000 // 2 Mbps
-        private const val SEGMENT_DURATION_MS = 15000 // 5 seconds per segment
+        private const val SEGMENT_DURATION_MS = 5000 // 5 seconds per segment (FIXED: was 15000)
     }
     
     private var cameraDevice: CameraDevice? = null

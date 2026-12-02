@@ -37,7 +37,7 @@ class RecordVideoActivity : AppCompatActivity() {
     private val sessionId = "record_${System.currentTimeMillis()}"
 
     companion object {
-        private const val SEGMENT_DURATION_MS = 15000L
+        private const val SEGMENT_DURATION_MS = 5000L // 5 seconds per segment (FIXED: was 15000L)
         private const val CAMERA_PERMISSION_REQUEST = 2001
         private const val FILENAME_FORMAT = "yyyy-MM-dd-HH-mm-ss-SSS"
     }
