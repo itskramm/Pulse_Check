@@ -40,74 +40,22 @@ object SosSupabaseHelper {
      */
     suspend fun pushLocation(
         context: Context,
-        userId: String,
         latitude: Double,
         longitude: Double,
-        sosAlertId: String
+        serverAlertId: Int?
     ) {
-        // Try API first
-        val alertIdInt = sosAlertId.toIntOrNull()
-        
-        if (NetworkHelper.isNetworkAvailable(context) && alertIdInt != null) {
-            try {
-                val request = LocationSaveRequest(alertIdInt, latitude, longitude)
-                val result = NetworkHelper.executeApiCall {
-                    RetrofitClient.locationService.saveLocation(request)
-                }
-                
-                when (result) {
-                    is NetworkHelper.ApiResult.Success -> {
-                        Log.d(TAG, "Location pushed successfully via API")
-                        return
-                    }
-                    is NetworkHelper.ApiResult.Error -> {
-                        Log.w(TAG, "API location push failed: ${result.message}")
-                        // Fall through to Supabase fallback
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "API location push exception", e)
-                // Fall through to Supabase fallback
-            }
-        }
-        
-        // Fallback to Supabase
-        pushLocationSupabase(context, userId, latitude, longitude, sosAlertId)
-    }
-
-    private suspend fun pushLocationSupabase(
-        context: Context,
-        userId: String,
-        latitude: Double,
-        longitude: Double,
-        sosAlertId: String
-    ) {
-        if (!isEnabled(context)) {
-            Log.w(TAG, "Supabase not configured — skipping location push")
-            return
-        }
+        val alertId = serverAlertId ?: return
+        if (!NetworkHelper.isNetworkAvailable(context)) return
         try {
-            val json = """{"text_user_id":"$userId","latitude":$latitude,"longitude":$longitude,"sos_alert_id":"$sosAlertId","timestamp_ms":${System.currentTimeMillis()}}"""
-            val url = "${SupabaseConfig.SUPABASE_URL}/rest/v1/location_updates"
-            val client = OkHttpClient()
-            val body = json.toRequestBody("application/json".toMediaType())
-            val request = Request.Builder()
-                .url(url)
-                .post(body)
-                .addHeader("apikey", SupabaseConfig.SUPABASE_ANON_KEY)
-                .addHeader("Authorization", "Bearer ${SupabaseConfig.SUPABASE_ANON_KEY}")
-                .addHeader("Content-Type", "application/json")
-                .addHeader("Prefer", "return=minimal")
-                .build()
-            withContext(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.w(TAG, "Location push failed: ${response.code} ${response.body?.string()}")
-                    }
-                }
+            val result = NetworkHelper.executeApiCall {
+                RetrofitClient.locationService.saveLocation(LocationSaveRequest(alertId, latitude, longitude))
+            }
+            when (result) {
+                is NetworkHelper.ApiResult.Success -> Log.d(TAG, "Location pushed through Railway API")
+                is NetworkHelper.ApiResult.Error -> Log.w(TAG, "Location push failed: ${result.message}")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "pushLocation error", e)
+            Log.e(TAG, "Location push failed", e)
         }
     }
 
@@ -115,28 +63,11 @@ object SosSupabaseHelper {
         context: Context,
         userId: String
     ): Pair<Double, Double>? {
-        if (!isEnabled(context)) return null
+        if (!NetworkHelper.isNetworkAvailable(context)) return null
         return try {
-            val url = "${SupabaseConfig.SUPABASE_URL}/rest/v1/location_updates" +
-                "?text_user_id=eq.$userId&order=timestamp_ms.desc&limit=1"
-            val client = OkHttpClient()
-            val request = Request.Builder()
-                .url(url)
-                .get()
-                .addHeader("apikey", SupabaseConfig.SUPABASE_ANON_KEY)
-                .addHeader("Authorization", "Bearer ${SupabaseConfig.SUPABASE_ANON_KEY}")
-                .addHeader("Accept", "application/json")
-                .build()
-            withContext(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext null
-                    val body = response.body?.string() ?: return@withContext null
-                    val arr = JSONArray(body)
-                    if (arr.length() == 0) return@withContext null
-                    val obj = arr.getJSONObject(0)
-                    Pair(obj.getDouble("latitude"), obj.getDouble("longitude"))
-                }
-            }
+            val response = RetrofitClient.locationService.getLiveLocationByPhone(userId)
+            if (!response.isSuccessful) return null
+            response.body()?.data?.locations?.firstOrNull()?.let { Pair(it.latitude, it.longitude) }
         } catch (e: Exception) {
             Log.e(TAG, "fetchLatestLocation error", e)
             null

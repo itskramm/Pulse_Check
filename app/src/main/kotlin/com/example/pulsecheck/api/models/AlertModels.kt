@@ -58,8 +58,10 @@ data class AlertRequest(
 )
 
 data class AlertCreateResponse(
-    @SerializedName("alert")
-    val alert: AlertHistory
+    @SerializedName("id") val id: Int,
+    @SerializedName("trigger_type") val triggerType: String,
+    @SerializedName("timestamp") val timestamp: Long,
+    @SerializedName("status") val status: String
 )
 
 data class AlertListResponse(
@@ -95,4 +97,9 @@ data class LocationUpdate(
 data class LocationUpdateListResponse(
     @SerializedName("locations")
     val locations: List<LocationUpdate>
+)
+
+data class LiveLocationResponse(
+    @SerializedName("locations") val locations: List<LocationUpdate>,
+    @SerializedName("last_update") val lastUpdate: Long?
 )

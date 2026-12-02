@@ -118,10 +118,15 @@ export async function getLocationTracking(request, env, alertId) {
  * GET /api/location/live/:userId
  * Get live location (last 5 minutes)
  */
-export async function getLiveLocation(request, env, userId) {
+export async function getLiveLocation(request, env, userId = null) {
   return requireAuth(request, env, async (req, env, auth) => {
     try {
-      const targetId = parseInt(userId);
+      const phone = new URL(req.url).searchParams.get('phone');
+      const target = phone
+        ? await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(phone).first()
+        : await env.DB.prepare('SELECT id FROM users WHERE id = ? LIMIT 1').bind(parseInt(userId)).first();
+      if (!target) return errorResponse('User not found', 404);
+      const targetId = target.id;
 
       // Check if requester is the user or their contact
       const isOwner = targetId === auth.user.id;

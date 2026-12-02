@@ -24,6 +24,9 @@ import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
+import com.example.pulsecheck.api.client.NetworkHelper
+import com.example.pulsecheck.api.client.RetrofitClient
+import com.example.pulsecheck.api.models.AlertRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +79,7 @@ class HomeViewModel(
     private var countdownTimer: CountDownTimer? = null
     var currentSosAlertId: String = ""
         private set
+    @Volatile private var serverSosAlertId: Int? = null
     private var locationPushJob: Job? = null
     private var callJob: Job? = null
     
@@ -143,6 +147,7 @@ class HomeViewModel(
         _uiState.update { it.copy(switchArmed = true, isRecording = true) }
         cancelCountdown()
         currentSosAlertId = "SOS_${System.currentTimeMillis()}"
+        serverSosAlertId = null
     }
 
     fun onSosButtonReleased() {
@@ -180,6 +185,7 @@ class HomeViewModel(
         countdownTimer?.cancel()
         countdownTimer = null
         currentSosAlertId = ""
+        serverSosAlertId = null
         locationPushJob?.cancel()
         locationPushJob = null
         callJob?.cancel()
@@ -416,6 +422,29 @@ class HomeViewModel(
                 sosStatusColor = R.color.pulse_primary
             )}
 
+            val sosSessionId = currentSosAlertId
+            viewModelScope.launch(Dispatchers.IO) {
+                val result = NetworkHelper.executeApiCall {
+                    RetrofitClient.alertService.createAlert(
+                        AlertRequest(
+                            triggerType = reason,
+                            contactsSent = contacts.joinToString(", ") { it.getNumber() },
+                            location = locText
+                        )
+                    )
+                }
+                when (result) {
+                    is NetworkHelper.ApiResult.Success -> {
+                        val alert = result.data.data
+                        if (result.data.success && alert != null && currentSosAlertId == sosSessionId) {
+                            serverSosAlertId = alert.id
+                            Log.d("PulseCheck", "SOS alert synced to Railway: ${alert.id}")
+                        }
+                    }
+                    is NetworkHelper.ApiResult.Error -> Log.w("PulseCheck", "SOS alert cloud sync failed: ${result.message}")
+                }
+            }
+
             // Job 1: SMS
             viewModelScope.launch(Dispatchers.IO) {
                 var sent = 0
@@ -462,9 +491,9 @@ class HomeViewModel(
                     val curLoc = _uiState.value.lastKnownLocation
                     if (curLoc != null) {
                         SosSupabaseHelper.pushLocation(
-                            context, userId,
+                            context,
                             curLoc.latitude, curLoc.longitude,
-                            currentSosAlertId
+                            serverSosAlertId
                         )
                     }
                     kotlinx.coroutines.delay(10_000L)

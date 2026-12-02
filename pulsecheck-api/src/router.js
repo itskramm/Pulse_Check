@@ -141,7 +141,9 @@ export async function handleRequest(request, env) {
     }
 
     // Location routes
-    else if (path.match(/^\/api\/location\/live\/\d+$/) && method === 'GET') {
+    else if (path === '/api/location/live' && method === 'GET') {
+      response = await getLiveLocation(request, env);
+    } else if (path.match(/^\/api\/location\/live\/\d+$/) && method === 'GET') {
       const userId = path.split('/')[4];
       response = await getLiveLocation(request, env, userId);
     } else if (path.match(/^\/api\/location\/\d+$/) && method === 'GET') {

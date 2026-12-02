@@ -55,5 +55,18 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
       headers: { 'Content-Length': '4', 'X-Session-Token': owner.session.token } });
     assert.equal((await handleRequest(overlapping, env)).status, 409);
     assert.equal((await api('/api/users/reset-password', 'POST', { phone: owner.user.phone, new_password: 'OtherPassword123' })).status, 401);
+
+    const alertResponse = await api('/api/alerts', 'POST', {
+      trigger_type: 'test', contacts_sent: stranger.user.phone, location: 'test location'
+    }, owner.session.token);
+    assert.equal(alertResponse.status, 201);
+    const alertId = (await alertResponse.json()).data.id;
+    assert.equal((await api('/api/location', 'POST', {
+      alert_id: alertId, latitude: 14.5995, longitude: 120.9842
+    }, owner.session.token)).status, 201);
+    const live = await api(`/api/location/live?phone=${encodeURIComponent(owner.user.phone)}`, 'GET', null, stranger.session.token);
+    assert.equal(live.status, 200);
+    assert.equal((await live.json()).data.locations[0].latitude, 14.5995);
+    assert.equal((await api(`/api/location/live?phone=${encodeURIComponent(owner.user.phone)}`, 'GET', null, accounts[2].session.token)).status, 403);
   } finally { await postgres.close(); }
 });

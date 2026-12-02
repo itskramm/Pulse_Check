@@ -12,8 +12,8 @@ interface LocationApiService {
     @GET("/api/location/{alertId}")
     suspend fun getAlertLocationTracking(@Path("alertId") alertId: Int): Response<ApiResponse<LocationUpdateListResponse>>
     
-    @GET("/api/location/live/{userId}")
-    suspend fun getLiveLocation(@Path("userId") userId: Int): Response<ApiResponse<LocationUpdate>>
+    @GET("/api/location/live")
+    suspend fun getLiveLocationByPhone(@Query("phone") phone: String): Response<ApiResponse<LiveLocationResponse>>
 }
 
 data class LocationSaveRequest(

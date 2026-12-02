@@ -13,7 +13,7 @@ android {
     buildFeatures { buildConfig = true }
     defaultConfig {
         val apiUrl = providers.gradleProperty("PULSECHECK_API_URL")
-            .orElse("https://pulsecheck-api.pulsecheck-mark.workers.dev").get().trimEnd('/')
+            .orElse("https://pulsecheck-production-df5bc803.up.railway.app").get().trimEnd('/')
         require(apiUrl.startsWith("https://") && !apiUrl.contains('"')) { "PULSECHECK_API_URL must be an HTTPS URL" }
         buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")
         applicationId = "com.example.pulsecheck"
