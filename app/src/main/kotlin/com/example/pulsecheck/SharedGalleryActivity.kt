@@ -75,9 +75,25 @@ class SharedGalleryActivity : AppCompatActivity() {
             ?.sortedByDescending { it.lastModified() }.orEmpty()
         val formatter = java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.getDefault())
         val videos = files.mapIndexed { index, file ->
-            VideoRecord(index.toLong(), file.absolutePath, file.name,
-                0L, file.length(), formatter.format(java.util.Date(file.lastModified())),
-                null, 0, false, null, null, false, null, true)
+            VideoRecord(
+                id = index.toLong(),
+                filePath = file.absolutePath,
+                fileName = file.name,
+                durationMs = 0L,
+                fileSizeBytes = file.length(),
+                recordedAt = formatter.format(java.util.Date(file.lastModified())),
+                alertId = null,
+                sessionId = null,
+                isCompilation = false,
+                segmentNumber = 0,
+                sharedCount = 0,
+                uploadedToCloud = false,
+                cloudUrl = null,
+                notes = null,
+                isEncrypted = true,
+                encryptionIV = null,
+                viewableByUser = true
+            )
         }
         tvTitle.text = "Received videos (${videos.size})"
         tvEmpty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
