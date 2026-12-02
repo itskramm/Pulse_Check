@@ -22,7 +22,11 @@ const pool = new pg.Pool({ connectionString: databaseUrl.toString(), ssl: { ca: 
   options: '-c search_path=pulsecheck -c statement_timeout=30000' });
 pool.on('error', error => console.error('Database connection failed:', error.code || error.name));
 const env = { DB: database(pool), EMERGENCY_VIDEOS: storage(process.env),
-  SESSION_EXPIRY_HOURS: '720', JOB_PROGRESS: true };
+  SESSION_EXPIRY_HOURS: '720', JOB_PROGRESS: true,
+  PUBLIC_API_URL: process.env.PUBLIC_API_URL,
+  FCM_SERVICE_ACCOUNT_JSON: process.env.FCM_SERVICE_ACCOUNT_JSON,
+  SMTPFAST_API_KEY: process.env.SMTPFAST_API_KEY,
+  SMTP_FROM_EMAIL: process.env.SMTP_FROM_EMAIL };
 const server = createServer(async (incoming, outgoing) => {
   try {
     if (incoming.url === '/health') {
