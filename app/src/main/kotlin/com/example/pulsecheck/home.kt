@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Looper
 import android.telephony.SmsManager
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStub
@@ -796,6 +797,72 @@ class home : AppCompatActivity() {
     private fun stopContinuousVideoRecording() {
         videoRecorder?.stopRecording()
         videoRecorder = null
+        
+        // Trigger automatic compilation after recording stops
+        if (currentSosAlertId.isNotBlank()) {
+            triggerAutomaticCompilation(currentSosAlertId)
+        }
+    }
+    
+    /**
+     * Automatically compile video segments after SOS recording ends
+     */
+    private fun triggerAutomaticCompilation(sessionId: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                Log.d("PulseCheck", "🎬 Starting automatic compilation for session: $sessionId")
+                
+                // Check if compilation is needed
+                val needs = VideoCompilationService.needsCompilation(applicationContext, sessionId)
+                if (!needs) {
+                    Log.d("PulseCheck", "Compilation not needed for session $sessionId")
+                    return@launch
+                }
+                
+                // Show notification that compilation is starting
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Creating video compilation...",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                
+                // Perform compilation
+                val result = VideoCompilationService.compileSessionVideos(applicationContext, sessionId)
+                
+                result.onSuccess { compiledFile ->
+                    Log.d("PulseCheck", "✅ Compilation successful: ${compiledFile.absolutePath}")
+                    
+                    // Show success notification
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@home,
+                            "Video compilation ready!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    
+                    // TODO Task 4: Upload compilation to cloud
+                    // TODO Task 5: Send compilation to emergency contacts
+                    
+                }.onFailure { error ->
+                    Log.e("PulseCheck", "❌ Compilation failed for session $sessionId", error)
+                    
+                    // Show error notification (but segments are still saved)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@home,
+                            "Individual clips saved (compilation failed)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                
+            } catch (e: Exception) {
+                Log.e("PulseCheck", "Error in automatic compilation", e)
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
