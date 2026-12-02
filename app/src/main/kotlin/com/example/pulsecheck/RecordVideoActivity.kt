@@ -180,9 +180,17 @@ class RecordVideoActivity : AppCompatActivity() {
                 db.close()
                 
                 if (id > 0) {
-                    // Schedule upload with WorkManager instead of direct upload
                     val sessionManager = SessionManager(applicationContext)
                     
+                    // Check auto-upload setting before scheduling
+                    if (!sessionManager.isAutoUploadEnabled()) {
+                        runOnUiThread {
+                            tvStatus.text = "Segment saved locally (auto-upload off)"
+                        }
+                        return@Thread
+                    }
+                    
+                    // Schedule upload with WorkManager
                     VideoUploadScheduler.scheduleUpload(
                         context = applicationContext,
                         videoId = id,

@@ -353,13 +353,17 @@ class HomeViewModel(
                 )
                 if (id > 0) videoDb.linkVideoToAlert(id, alertId)
                 videoDb.close()
-                if (id > 0) {
+                
+                // Check auto-upload setting before uploading
+                if (id > 0 && sessionManager.isAutoUploadEnabled()) {
                     val upload = CloudVideoUploader.upload(context, id, file.absolutePath, file.name,
                         android.media.MediaMetadataRetriever().let { retriever ->
                             try { retriever.setDataSource(file.absolutePath); retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L }
                             finally { retriever.release() }
                         }, alertId)
                     upload.onFailure { Log.w("PulseCheck", "Video saved locally; cloud upload failed", it) }
+                } else if (id > 0) {
+                    Log.d("PulseCheck", "Segment $segmentNumber saved locally (auto-upload disabled)")
                 }
                 Log.d("PulseCheck", "✅ Segment $segmentNumber saved to gallery (Session: $alertId): ${file.absolutePath}")
             } catch (e: Exception) {
@@ -490,6 +494,20 @@ class HomeViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        
+        // CRITICAL: Don't cancel SOS operations if SOS is active
+        // SOS background tasks (location push, emergency dispatch) must continue
+        // even if user backs out of home screen or the ViewModel is destroyed
+        if (sessionManager.isSosActive()) {
+            Log.d("PulseCheck", "HomeViewModel cleared but SOS active - preserving background tasks")
+            // Keep location push job and other SOS tasks alive
+            // Note: countdownTimer is safe to cancel as SOS is already dispatched
+            countdownTimer?.cancel()
+            locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
+            return
+        }
+        
+        // Normal cleanup when no SOS is active
         countdownTimer?.cancel()
         locationPushJob?.cancel()
         callJob?.cancel()

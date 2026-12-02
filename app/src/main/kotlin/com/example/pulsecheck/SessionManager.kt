@@ -3,6 +3,24 @@ package com.example.pulsecheck
 import android.content.Context
 import android.content.SharedPreferences
 
+/**
+ * Main application settings manager for PulseCheck
+ * 
+ * OWNERSHIP BOUNDARIES:
+ * - This SessionManager owns: app settings (dark mode, countdown seconds, video preferences),
+ *   SOS state (active/inactive), path tracking data, onboarding/tutorial flags, user avatar
+ * - API SessionManager (com.example.pulsecheck.api.client.SessionManager) owns: 
+ *   authentication tokens, encrypted session storage, user profile from server (name, phone, email)
+ * 
+ * DELEGATION PATTERN:
+ * This class delegates authentication state (isLoggedIn) and user profile data (name, phone, email)
+ * to the API SessionManager with local fallbacks for offline scenarios. When both SessionManagers
+ * have data, API SessionManager takes precedence as the source of truth for server-synced data.
+ * 
+ * CLEARING SESSIONS:
+ * Always call clearSession() on this class, which cascades to API SessionManager.
+ * Never clear only one SessionManager, as this creates inconsistent state.
+ */
 class SessionManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -74,6 +92,7 @@ class SessionManager(context: Context) {
     /**
      * Enable/disable automatic video compilation after SOS
      * Default: true
+     * ENFORCED: Checked in HomeViewModel.onRecordingStopped() before triggering compilation
      */
     fun setAutoCompilationEnabled(enabled: Boolean) = 
         editor.putBoolean(KEY_AUTO_COMPILATION, enabled).apply()
@@ -82,8 +101,12 @@ class SessionManager(context: Context) {
         prefs.getBoolean(KEY_AUTO_COMPILATION, true)
     
     /**
-     * Enable/disable automatic cloud upload of compilations
+     * Enable/disable automatic cloud upload of compilations and segments
      * Default: true
+     * ENFORCED: Checked before scheduling WorkManager uploads in:
+     *   - HomeViewModel.uploadCompilationToCloud() for compilation uploads
+     *   - RecordVideoActivity.uploadToGallery() for segment uploads  
+     *   - HomeViewModel.saveSegmentToGallery() for direct segment uploads
      */
     fun setAutoUploadEnabled(enabled: Boolean) = 
         editor.putBoolean(KEY_AUTO_UPLOAD, enabled).apply()
@@ -94,6 +117,9 @@ class SessionManager(context: Context) {
     /**
      * Enable/disable automatic sending compilations to contacts
      * Default: true
+     * NOT ENFORCED: Setting exists for future feature. Currently all compilations
+     * are saved locally; contact sharing is manual via SharedGalleryActivity.
+     * TODO: Implement auto-send logic when server-side sharing API is ready.
      */
     fun setAutoSendEnabled(enabled: Boolean) = 
         editor.putBoolean(KEY_AUTO_SEND, enabled).apply()
@@ -104,6 +130,8 @@ class SessionManager(context: Context) {
     /**
      * Upload on WiFi only (don't use mobile data)
      * Default: false (upload on any network)
+     * ENFORCED: Passed to VideoUploadScheduler.scheduleUpload() to set WorkManager
+     * network constraints (NetworkType.UNMETERED vs NetworkType.CONNECTED)
      */
     fun setWifiOnlyUpload(enabled: Boolean) = 
         editor.putBoolean(KEY_WIFI_ONLY, enabled).apply()
@@ -114,6 +142,9 @@ class SessionManager(context: Context) {
     /**
      * Keep individual 5-second clips after compilation
      * Default: true (keep both)
+     * NOT ENFORCED: Setting exists for future storage management feature.
+     * Currently all segments are preserved after compilation for debugging.
+     * TODO: Implement cleanup logic in VideoCompilationService when storage optimization is needed.
      */
     fun setKeepIndividualClips(enabled: Boolean) = 
         editor.putBoolean(KEY_KEEP_CLIPS, enabled).apply()
