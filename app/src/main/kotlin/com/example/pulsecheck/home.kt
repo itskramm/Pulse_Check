@@ -843,8 +843,8 @@ class home : AppCompatActivity() {
                         ).show()
                     }
                     
-                    // TODO Task 4: Upload compilation to cloud
-                    // TODO Task 5: Send compilation to emergency contacts
+                    // Task 4: Upload compilation to cloud
+                    uploadCompilationToCloud(sessionId, compiledFile)
                     
                 }.onFailure { error ->
                     Log.e("PulseCheck", "❌ Compilation failed for session $sessionId", error)
@@ -863,6 +863,75 @@ class home : AppCompatActivity() {
                 Log.e("PulseCheck", "Error in automatic compilation", e)
             }
         }
+    }
+    
+    /**
+     * Upload compiled video to cloud storage
+     */
+    private suspend fun uploadCompilationToCloud(sessionId: String, compiledFile: File) {
+        try {
+            Log.d("PulseCheck", "☁️ Starting cloud upload for compilation")
+            
+            // Check network availability
+            if (!CompilationUploader.isNetworkAvailable(applicationContext)) {
+                Log.w("PulseCheck", "No network connection - compilation saved locally")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Compilation saved locally (no internet)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return
+            }
+            
+            // Get video ID from database
+            val videoDb = VideoDatabaseHelper(applicationContext)
+            val compilation = videoDb.getSessionCompilation(sessionId)
+            videoDb.close()
+            
+            if (compilation == null) {
+                Log.e("PulseCheck", "Could not find compilation in database")
+                return
+            }
+            
+            // Upload to cloud
+            val uploadResult = CompilationUploader.uploadCompilation(
+                applicationContext,
+                compilation.id,
+                compiledFile,
+                sessionId
+            )
+            
+            uploadResult.onSuccess { cloudUrl ->
+                Log.d("PulseCheck", "✅ Upload successful: $cloudUrl")
+                
+                // Task 5: Send compilation to emergency contacts
+                sendCompilationToContacts(sessionId, cloudUrl)
+                
+            }.onFailure { error ->
+                Log.e("PulseCheck", "❌ Upload failed", error)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Compilation saved locally (upload failed)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            
+        } catch (e: Exception) {
+            Log.e("PulseCheck", "Error uploading compilation", e)
+        }
+    }
+    
+    /**
+     * Send compilation notification to emergency contacts
+     * TODO: Task 5 implementation
+     */
+    private suspend fun sendCompilationToContacts(sessionId: String, cloudUrl: String) {
+        // TODO: Task 5 - Send push notification, email, SMS with video link
+        Log.d("PulseCheck", "TODO: Send compilation to contacts - URL: $cloudUrl")
     }
 
     override fun onRequestPermissionsResult(
