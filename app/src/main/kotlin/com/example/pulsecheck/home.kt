@@ -288,6 +288,7 @@ class home : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundResource(R.drawable.bg_avatar_circle)  // Add circular bg
                 clipToOutline = true  // Enable circular clipping
+                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND  // Set outline from background
                 setPadding(4, 4, 4, 4)  // Padding inside circle
             }
             val name = TextView(this).apply {
