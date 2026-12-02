@@ -927,11 +927,51 @@ class home : AppCompatActivity() {
     
     /**
      * Send compilation notification to emergency contacts
-     * TODO: Task 5 implementation
      */
     private suspend fun sendCompilationToContacts(sessionId: String, cloudUrl: String) {
-        // TODO: Task 5 - Send push notification, email, SMS with video link
-        Log.d("PulseCheck", "TODO: Send compilation to contacts - URL: $cloudUrl")
+        try {
+            Log.d("PulseCheck", "📧 Sending compilation to emergency contacts")
+            
+            // Get contacts
+            val contacts = withContext(Dispatchers.IO) {
+                dbHelper.getAllContacts()
+            }
+            
+            if (contacts.isEmpty()) {
+                Log.w("PulseCheck", "No contacts to send compilation to")
+                return
+            }
+            
+            // Get user info
+            val senderName = session.getUserName()
+            val location = locationText(lastKnownLocation)
+            
+            // Send to all contacts
+            val result = CompilationNotificationSender.sendToContacts(
+                context = applicationContext,
+                contacts = contacts,
+                videoUrl = cloudUrl,
+                sessionId = sessionId,
+                location = location,
+                senderName = senderName
+            )
+            
+            result.onSuccess { count ->
+                Log.d("PulseCheck", "✅ Compilation sent to $count contacts")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        this@home,
+                        "Video sent to $count contact(s)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }.onFailure { error ->
+                Log.e("PulseCheck", "❌ Failed to send compilation to contacts", error)
+            }
+            
+        } catch (e: Exception) {
+            Log.e("PulseCheck", "Error sending compilation to contacts", e)
+        }
     }
 
     override fun onRequestPermissionsResult(
