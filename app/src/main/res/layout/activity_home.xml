@@ -16,7 +16,7 @@
         android:layout_height="40dp"
         android:layout_marginStart="20dp"
         android:layout_marginTop="48dp"
-        android:background="@drawable/setting"
+        android:src="@drawable/setting"
         android:padding="4dp"
         app:tint="@color/pulse_primary"
         app:layout_constraintStart_toStartOf="parent"
@@ -28,7 +28,7 @@
         android:layout_height="40dp"
         android:layout_marginEnd="20dp"
         android:layout_marginTop="48dp"
-        android:background="@drawable/notifications"
+        android:src="@drawable/notifications"
         android:padding="4dp"
         app:tint="@color/pulse_primary"
         app:layout_constraintEnd_toEndOf="parent"
@@ -172,7 +172,7 @@
             android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:orientation="vertical" android:gravity="center">
             <ImageView android:layout_width="26dp" android:layout_height="26dp"
-                android:src="@drawable/home" app:tint="@color/pulse_text_primary"/>
+                android:src="@drawable/heart" app:tint="@color/pulse_text_primary"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="Home" android:textSize="10sp" android:textColor="@color/pulse_text_primary"
                 android:textStyle="bold" android:layout_marginTop="3dp"/>
@@ -326,7 +326,7 @@
                 <ImageView android:layout_width="24dp" android:layout_height="24dp"
                     android:src="@android:drawable/ic_menu_gallery" app:tint="@color/pulse_primary"/>
             </LinearLayout>
-
+does 
             <!-- Video Settings -->
             <LinearLayout android:id="@+id/btn_video_settings"
                 android:layout_width="match_parent" android:layout_height="48dp"

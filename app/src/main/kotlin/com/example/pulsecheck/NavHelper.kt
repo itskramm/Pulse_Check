@@ -8,9 +8,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 object NavHelper {
-    const val TAB_HOME     = 0
+    const val TAB_CONTACTS = 0
     const val TAB_LOCATION = 1
-    const val TAB_CONTACTS = 2
+    const val TAB_HOME     = 2
     const val TAB_HISTORY  = 3
     const val TAB_ACCOUNT  = 4
 

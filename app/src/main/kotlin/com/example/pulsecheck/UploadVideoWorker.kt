@@ -69,6 +69,37 @@ class UploadVideoWorker(
             uploadResult.fold(
                 onSuccess = { cloudUrl ->
                     Log.d(TAG, "✅ Upload successful for video $videoId: $cloudUrl")
+                    
+                    // Send notifications to emergency contacts if auto-send is enabled
+                    val sessionManager = SessionManager(applicationContext)
+                    if (sessionManager.isAutoSendEnabled()) {
+                        try {
+                            val contactDb = ContactDatabaseHelper(applicationContext)
+                            val emergencyContacts = contactDb.getAllContacts()
+                            val location = getLastKnownLocation()
+                            val senderName = sessionManager.getUserName()
+                            
+                            // Use coroutine scope for async notification sending
+                            kotlinx.coroutines.runBlocking {
+                                CompilationNotificationSender.sendToContacts(
+                                    context = applicationContext,
+                                    contacts = emergencyContacts,
+                                    videoUrl = cloudUrl,
+                                    sessionId = sessionId,
+                                    location = location,
+                                    senderName = senderName
+                                )
+                            }
+                            
+                            Log.d(TAG, "✅ Notifications sent to ${emergencyContacts.size} contacts")
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to send notifications: ${e.message}", e)
+                            // Don't fail the upload if notifications fail
+                        }
+                    } else {
+                        Log.d(TAG, "Auto-send disabled - skipping notifications")
+                    }
+                    
                     Result.success()
                 },
                 onFailure = { error ->
@@ -122,6 +153,33 @@ class UploadVideoWorker(
             
             // Default: retry on unknown errors (conservative approach)
             else -> true
+        }
+    }
+    
+    /**
+     * Get last known location as formatted string
+     */
+    private fun getLastKnownLocation(): String {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                if (applicationContext.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    val locationManager = applicationContext.getSystemService(Context.LOCATION_SERVICE) 
+                        as android.location.LocationManager
+                    val location = locationManager.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                        ?: locationManager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                    
+                    location?.let { "${it.latitude},${it.longitude}" } ?: "Unknown location"
+                } else {
+                    "Unknown location"
+                }
+            } else {
+                "Unknown location"
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not get location: ${e.message}")
+            "Unknown location"
         }
     }
 }

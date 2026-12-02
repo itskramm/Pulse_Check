@@ -1,0 +1,13 @@
+{
+  "task_id": "task-optimize-video-system",
+  "task_description": "Modernize PulseCheck video system with Room database, WorkManager background uploads, Media3 encoding, MVVM architecture, and Ktor optimization",
+  "status": "pending",
+  "feature_order": [
+    "FEAT-001",
+    "FEAT-002",
+    "FEAT-003",
+    "FEAT-004",
+    "FEAT-005"
+  ],
+  "blocked_reason": null
+}
