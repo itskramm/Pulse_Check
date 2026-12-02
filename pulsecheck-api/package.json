@@ -1,0 +1,33 @@
+{
+  "name": "pulsecheck-api",
+  "version": "1.0.0",
+  "description": "PulseCheck REST API on Cloudflare Workers with D1",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "d1",
+    "rest-api"
+  ],
+  "author": "PulseCheck Team",
+  "license": "MIT",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "railway": "^3.20.3",
+    "wrangler": "^3.94.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1000.0",
+    "pg": "^8.16.3"
+  }
+}

@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit
 object CompilationUploader {
     
     private const val TAG = "CompilationUploader"
-    private const val BASE = "https://pulsecheck-api.pulsecheck-mark.workers.dev"
+    private const val BASE = com.example.pulsecheck.BuildConfig.API_BASE_URL
     private const val MAX_RETRIES = 3
     private const val INITIAL_RETRY_DELAY_MS = 2000L
     

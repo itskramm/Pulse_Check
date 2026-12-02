@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 object RetrofitClient {
     
     private const val TAG = "RetrofitClient"
-    private const val BASE_URL = "https://pulsecheck-api.pulsecheck-mark.workers.dev"
+    private const val BASE_URL = com.example.pulsecheck.BuildConfig.API_BASE_URL
     private const val CONNECT_TIMEOUT = 30L
     private const val READ_TIMEOUT = 60L
     private const val WRITE_TIMEOUT = 60L

@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 /** Uploads a saved clip on a background thread. Local copies remain available on failure. */
 object CloudVideoUploader {
-    private const val BASE = "https://pulsecheck-api.pulsecheck-mark.workers.dev"
+    private const val BASE = com.example.pulsecheck.BuildConfig.API_BASE_URL
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).build()
 

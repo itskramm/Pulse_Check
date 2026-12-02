@@ -342,7 +342,7 @@ class home : AppCompatActivity() {
     }
 
     private fun showEmailSetupDialog() {
-        Toast.makeText(this, "Email SOS setup is available in settings.", Toast.LENGTH_SHORT).show()
+        EmailSetupDialog.show(this)
     }
 
     private fun showVideoSettingsDialog() {

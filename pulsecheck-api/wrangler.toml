@@ -1,0 +1,19 @@
+name = "pulsecheck-api"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+# D1 Database Binding
+[[d1_databases]]
+binding = "DB"
+database_name = "pulsecheck-db"
+database_id = "4bbb6c23-3994-45f9-abce-9b2fc906f21b"
+
+# Environment Variables
+[vars]
+SESSION_EXPIRY_HOURS = "720"
+MAX_LOGIN_ATTEMPTS = "5"
+
+# Private emergency video storage
+[[r2_buckets]]
+binding = "EMERGENCY_VIDEOS"
+bucket_name = "pulsecheck-emergency-videos"

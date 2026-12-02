@@ -1,6 +1,9 @@
 package com.example.pulsecheck
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -24,16 +27,36 @@ object SosEmailSender {
         fun onFailure(error: String)
     }
 
+    @Synchronized
+    private fun credentials(ctx: Context): SharedPreferences {
+        val key = MasterKey.Builder(ctx.applicationContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        val secure = EncryptedSharedPreferences.create(
+            ctx.applicationContext, "PulseCheckEmailSecurePrefs", key,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+        val legacy = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (legacy.contains(KEY_PASSWORD)) {
+            if (!secure.contains(KEY_PASSWORD)) {
+                check(secure.edit().putString(KEY_EMAIL, legacy.getString(KEY_EMAIL, ""))
+                    .putString(KEY_PASSWORD, legacy.getString(KEY_PASSWORD, "")).commit())
+            }
+            legacy.edit().remove(KEY_EMAIL).remove(KEY_PASSWORD).apply()
+        }
+        return secure
+    }
+
     @JvmStatic
     fun saveSenderCredentials(ctx: Context, email: String, appPassword: String) {
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        credentials(ctx).edit()
             .putString(KEY_EMAIL, email.trim()).putString(KEY_PASSWORD, appPassword.trim()).apply()
     }
 
     @JvmStatic fun getSenderEmail(ctx: Context) =
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_EMAIL, "") ?: ""
+        credentials(ctx).getString(KEY_EMAIL, "") ?: ""
     @JvmStatic fun getSenderPassword(ctx: Context) =
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_PASSWORD, "") ?: ""
+        credentials(ctx).getString(KEY_PASSWORD, "") ?: ""
     @JvmStatic fun isConfigured(ctx: Context) = getSenderEmail(ctx).isNotEmpty() && getSenderPassword(ctx).isNotEmpty()
 
     @JvmStatic
@@ -81,6 +104,22 @@ object SosEmailSender {
                     if (successCount > 0) callback.onSuccess(successCount)
                     else callback.onFailure(lastError ?: "Unknown error — check Logcat for SosEmailSender")
                 }
+            }
+        }.start()
+    }
+
+    fun sendTestEmail(email: String, password: String, callback: EmailCallback) {
+        Thread {
+            try {
+                MimeMessage(createGmailSession(email, password)).apply {
+                    setFrom(InternetAddress(email))
+                    addRecipient(Message.RecipientType.TO, InternetAddress(email))
+                    setSubject("PulseCheck email setup test")
+                    setText("Your PulseCheck email settings work. This is a test, not an emergency alert.")
+                }.also(Transport::send)
+                Handler(Looper.getMainLooper()).post { callback.onSuccess(1) }
+            } catch (e: Exception) {
+                postFailure(callback, "Test failed. Check your connection, Gmail address and App Password.")
             }
         }.start()
     }

@@ -1,0 +1,53 @@
+# Railway + Supabase + R2
+
+Railway runs the existing HTTP API on Node 22. Supabase Postgres stores accounts,
+sessions, contacts, alerts, location, video metadata and upload jobs in the private
+`pulsecheck` schema. R2 stores video bytes in `pulsecheck-emergency-videos`.
+This preserves existing phone/password login; it does not switch to Supabase Auth.
+Firebase remains available for push notifications.
+
+## Deploy with the CLIs
+
+The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is service
+`Pulse_Check` in project `sincere-art`, production environment.
+
+1. Apply `server/schema.sql` using `supabase db query --linked --file
+   pulsecheck-api/server/schema.sql` from the repository root (once only).
+2. Configure Railway variables from `.env.example`. Use a dedicated Supabase
+   Postgres login with USAGE on schema `pulsecheck`, SELECT/INSERT/UPDATE/DELETE
+   on its tables and USAGE/SELECT on its sequences. Use the Supabase session pooler
+   connection with certificate verification. Keep passwords out of source control.
+3. Issue R2 S3 credentials restricted to Object Read & Write for the existing bucket.
+   Wrangler OAuth credentials are not S3 access keys. Set secrets using Railway's
+   dashboard or `railway variable set NAME --stdin --skip-deploys`.
+4. Preview account/data migration from the repository root:
+   `python3 pulsecheck-api/server/migrate-d1.py`. Pause writes to the old Worker,
+   then run with `--apply`. The target tables must be empty; source data is retained.
+5. From `pulsecheck-api`, run `npm test`. Review `railway config plan` for the
+   generated `.railway/railway.ts` (variables remain unmanaged), then apply it with
+   `railway config apply` before `railway up` and `railway domain`. If the service
+   still has a legacy Config File path, use `railway config migrate cutover` only
+   when credentials are configured: that command redeploys the service.
+   Check `/health` and authenticated upload/list/download/progress calls.
+6. Build Android with `./gradlew assembleDebug
+   -PPULSECHECK_API_URL=https://YOUR-RAILWAY-DOMAIN` from the root. All API and
+   upload clients use this value. Keep the old URL until migration and health checks pass.
+
+## Concurrent requests and progress
+
+Each request uses the shared Postgres pool (maximum 10 connections) and its own
+bound query parameters. Inserts use `RETURNING id`; no connection-global last-ID
+state exists. Uploads stream to R2 and reject concurrent uploads of the same video
+with 409. A ten-minute stale-upload lease permits recovery after a server crash.
+`GET /api/videos/:id/progress` returns owner-only status (`uploading`, `completed`,
+`failed`) and progress (0 or 100). This is job status, not byte-level telemetry.
+`GET /api/videos/received` lists authorized shared recordings. File access is checked
+against ownership or an unexpired share on every request; R2 stays private.
+
+Tests use embedded Postgres and fake object storage, never production accounts.
+Remote cutover still needs credentials, migration during a write pause, a Railway
+deployment and device testing. Cloud gallery currently loads the latest 100 items.
+
+References: [Railway CLI deployment](https://docs.railway.com/cli/deploying),
+[Supabase connections and custom-role pooler usernames](https://supabase.com/docs/guides/database/connecting-to-postgres),
+[R2 S3 SDK configuration](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/).

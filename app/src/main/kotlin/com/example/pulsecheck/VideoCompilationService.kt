@@ -70,6 +70,9 @@ object VideoCompilationService {
             
             if (compilationId > 0) {
                 Log.d(TAG, "✅ Compilation saved to database (ID: $compilationId)")
+                if (!SessionManager(context).shouldKeepIndividualClips()) {
+                    cleanupCompiledSegments(context, compiledFile, segments)
+                }
                 Result.success(compiledFile)
             } else {
                 Log.e(TAG, "Failed to save compilation to database")
@@ -82,6 +85,35 @@ object VideoCompilationService {
         }
     }
     
+    internal fun deleteCompiledSegment(original: File, replacement: File): Boolean =
+        replacement.isFile && replacement.length() > 0 &&
+            original.canonicalPath != replacement.canonicalPath && original.delete()
+
+    private fun cleanupCompiledSegments(context: Context, compiledFile: File, segments: List<VideoRecord>) {
+        // Keep evidence unless the replacement is present and nonempty.
+        if (!compiledFile.isFile || compiledFile.length() == 0L) return
+        val db = VideoDatabaseHelper(context)
+        try {
+            segments.forEach { segment ->
+                try {
+                    if (segment.filePath.startsWith("content://")) {
+                        val deleted = context.contentResolver.delete(android.net.Uri.parse(segment.filePath), null, null)
+                        if (deleted > 0) db.deleteVideo(segment.id)
+                    } else {
+                        val original = File(segment.filePath)
+                        if (deleteCompiledSegment(original, compiledFile)) {
+                            db.deleteVideo(segment.id)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not clean up compiled segment ${segment.id}", e)
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     /**
      * Get all segments for a session, sorted by segment number
      */

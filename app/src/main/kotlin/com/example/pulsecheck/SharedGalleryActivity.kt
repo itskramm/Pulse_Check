@@ -13,6 +13,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 class SharedGalleryActivity : AppCompatActivity() {
     companion object { const val EXTRA_RECEIVED_MODE = "received_mode"; const val EXTRA_OWN_MODE = "own_mode" }
@@ -69,6 +72,22 @@ class SharedGalleryActivity : AppCompatActivity() {
         if (receivedMode) loadReceivedVideos() else loadSharedVideos()
     }
 
+    private fun loadCloudVideos() {
+        lifecycleScope.launch {
+            try {
+                val cloud = withContext(Dispatchers.IO) { CloudGallery.load(applicationContext, receivedMode) }
+                val local = (recyclerView.adapter as? GalleryAdapter)?.videos.orEmpty()
+                val existingUrls = local.mapNotNull { it.cloudUrl }.toSet()
+                val videos = local + cloud.filter { it.cloudUrl !in existingUrls }
+                recyclerView.adapter = GalleryAdapter(videos)
+                tvEmpty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
+                recyclerView.visibility = if (videos.isEmpty()) View.GONE else View.VISIBLE
+            } catch (e: Exception) {
+                Toast.makeText(this@SharedGalleryActivity, "Cloud gallery unavailable. Local recordings are still available.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun loadReceivedVideos() {
         val files = java.io.File(filesDir, "received_videos").listFiles()
             ?.filter { it.isFile && it.extension == "mp4" }
@@ -99,6 +118,7 @@ class SharedGalleryActivity : AppCompatActivity() {
         tvEmpty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
         recyclerView.visibility = if (videos.isEmpty()) View.GONE else View.VISIBLE
         recyclerView.adapter = GalleryAdapter(videos)
+        loadCloudVideos()
     }
 
     private fun importReceivedVideo(uri: Uri) {
@@ -148,6 +168,7 @@ class SharedGalleryActivity : AppCompatActivity() {
                     
                     recyclerView.adapter = GalleryAdapter(videos)
                 }
+                if (ownMode) loadCloudVideos()
             }
         }.start()
     }
@@ -160,7 +181,7 @@ class SharedGalleryActivity : AppCompatActivity() {
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Recorded clips")
             .setView(player)
-            .apply { if (!receivedMode) setPositiveButton("Share compilation") { _, _ -> exportCompilation(clips) } }
+            .apply { if (!receivedMode && clips.none { it.filePath.startsWith("http") }) setPositiveButton("Share compilation") { _, _ -> exportCompilation(clips) } }
             .setNegativeButton("Close", null)
             .create()
         var index = start
@@ -168,7 +189,10 @@ class SharedGalleryActivity : AppCompatActivity() {
             val path = clips[index].filePath
             val uri = if (path.startsWith("content://") || path.startsWith("http")) Uri.parse(path)
                 else Uri.fromFile(java.io.File(path))
-            player.setVideoURI(uri)
+            if (path.startsWith(BuildConfig.API_BASE_URL + "/api/videos/")) {
+                val token = com.example.pulsecheck.api.client.SessionManager.getInstance(this).getSessionToken().orEmpty()
+                player.setVideoURI(uri, mapOf("X-Session-Token" to token))
+            } else player.setVideoURI(uri)
             player.start()
         }
         player.setOnCompletionListener {
@@ -207,7 +231,7 @@ class SharedGalleryActivity : AppCompatActivity() {
 
     // ── Adapter ──────────────────────────────────────────────────────────────
 
-    inner class GalleryAdapter(private val videos: List<VideoRecord>) :
+    inner class GalleryAdapter(val videos: List<VideoRecord>) :
         RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val rows: List<Any> = buildList {
             // Sort: compilations first, then segments

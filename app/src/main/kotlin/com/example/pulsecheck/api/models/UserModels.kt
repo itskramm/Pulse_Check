@@ -57,11 +57,15 @@ data class LoginResponse(
     @SerializedName("user")
     val user: User,
     
-    @SerializedName("session_token")
-    val sessionToken: String,
-    
-    @SerializedName("expires_at")
-    val expiresAt: String
+    @SerializedName("session")
+    val session: ApiSession
+) {
+    val sessionToken: String get() = session.token
+}
+
+data class ApiSession(
+    @SerializedName("token") val token: String,
+    @SerializedName("expires_at") val expiresAt: Long
 )
 
 data class UpdateProfileRequest(
