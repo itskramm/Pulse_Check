@@ -124,8 +124,8 @@ class HomeViewModel(
 
         val request = LocationRequest.create().apply {
             priority = LocationRequest.PRIORITY_HIGH_ACCURACY
-            interval = 10_000L
-            fastestInterval = 5_000L
+            interval = 180_000L  // 3 minutes (as per lead dev requirement)
+            fastestInterval = 120_000L  // 2 minutes
         }
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
