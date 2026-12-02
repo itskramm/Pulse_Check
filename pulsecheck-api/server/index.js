@@ -14,10 +14,13 @@ pg.types.setTypeParser(20, value => {
   if (!Number.isSafeInteger(number)) throw new Error('Database number exceeds safe integer range');
   return number;
 });
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10,
+const databaseUrl = new URL(process.env.DATABASE_URL);
+// pg-connection-string's sslmode parsing replaces custom TLS options, including the CA.
+databaseUrl.searchParams.delete('sslmode');
+const pool = new pg.Pool({ connectionString: databaseUrl.toString(), ssl: { ca: await import('node:fs/promises').then(fs => fs.readFile(new URL('./prod-ca-2021.crt', import.meta.url), 'utf8')), rejectUnauthorized: true }, max: 10,
   connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000,
   options: '-c search_path=pulsecheck -c statement_timeout=30000' });
-pool.on('error', () => console.error('Database connection failed'));
+pool.on('error', error => console.error('Database connection failed:', error.code || error.name));
 const env = { DB: database(pool), EMERGENCY_VIDEOS: storage(process.env),
   SESSION_EXPIRY_HOURS: '720', JOB_PROGRESS: true };
 const server = createServer(async (incoming, outgoing) => {
@@ -43,7 +46,8 @@ const server = createServer(async (incoming, outgoing) => {
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
     else outgoing.end();
-  } catch {
+  } catch (error) {
+    console.error('API request failed:', error.code || error.name, error.message?.replace(/(postgres(?:ql)?:\/\/)[^@\s]+@/gi, '$1[redacted]@'));
     if (!outgoing.headersSent) outgoing.writeHead(503, { 'Content-Type': 'application/json' });
     outgoing.end('{"success":false,"error":"Service temporarily unavailable"}');
   }
