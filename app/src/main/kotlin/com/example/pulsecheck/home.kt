@@ -283,13 +283,15 @@ class home : AppCompatActivity() {
                 setPadding(12, 0, 12, 0)
             }
             val avatar = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(64, 64)  // Increased from 52
+                val sizeDp = (64 * resources.displayMetrics.density).toInt()  // Convert 64dp to pixels
+                layoutParams = LinearLayout.LayoutParams(sizeDp, sizeDp)
                 setImageResource(contact.getImageResource())
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundResource(R.drawable.bg_avatar_circle)  // Add circular bg
                 clipToOutline = true  // Enable circular clipping
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND  // Set outline from background
-                setPadding(4, 4, 4, 4)  // Padding inside circle
+                val paddingDp = (4 * resources.displayMetrics.density).toInt()  // Convert 4dp to pixels
+                setPadding(paddingDp, paddingDp, paddingDp, paddingDp)
             }
             val name = TextView(this).apply {
                 text = contact.getName().substringBefore(" ")
