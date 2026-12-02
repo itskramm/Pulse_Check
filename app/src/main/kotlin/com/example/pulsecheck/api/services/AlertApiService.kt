@@ -9,7 +9,7 @@ interface AlertApiService {
     @POST("/api/alerts")
     suspend fun createAlert(@Body request: AlertRequest): Response<ApiResponse<AlertCreateResponse>>
     
-    @GET("/api/alerts/{userId}")
+    @GET("/api/alerts/{userId}?page=1&limit=100")
     suspend fun getAlertHistory(@Path("userId") userId: Int): Response<ApiResponse<AlertListResponse>>
     
     @GET("/api/alerts/{id}")
@@ -20,6 +20,9 @@ interface AlertApiService {
         @Path("id") alertId: Int,
         @Body request: AlertStatusUpdateRequest
     ): Response<ApiResponse<Unit>>
+
+    @DELETE("/api/alerts/{id}")
+    suspend fun deleteAlert(@Path("id") alertId: Int): Response<Unit>
     
     @GET("/api/alerts/{id}/location-updates")
     suspend fun getLocationUpdates(@Path("id") alertId: Int): Response<ApiResponse<LocationUpdateListResponse>>

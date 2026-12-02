@@ -69,6 +69,30 @@ export async function downloadOwnVideoFile(request, env, videoId) {
   });
 }
 
+export async function downloadSharedVideoFile(request, env, accessToken) {
+  try {
+    const share = await env.DB.prepare(`SELECT vs.id, v.id AS video_id, v.user_id, v.file_path
+      FROM video_sharing vs JOIN videos v ON v.id = vs.video_id
+      WHERE vs.access_token = ? AND vs.access_expires_at > ? AND v.uploaded_to_cloud = 1 LIMIT 1`)
+      .bind(accessToken, Date.now()).first();
+    if (!share || !share.file_path?.startsWith(`videos/${share.user_id}/${share.video_id}/`)) {
+      return errorResponse('Shared video not found or link expired', 404);
+    }
+    const object = await env.EMERGENCY_VIDEOS.get(share.file_path);
+    if (!object) return errorResponse('Shared video not found', 404);
+    await env.DB.prepare('UPDATE video_sharing SET view_count = view_count + 1, last_viewed_at = ? WHERE id = ?')
+      .bind(Date.now(), share.id).run();
+    return new Response(object.body, { headers: {
+      'Content-Type': 'video/mp4',
+      'Content-Length': String(object.size),
+      'Content-Disposition': 'inline',
+      'Cache-Control': 'private, no-store'
+    } });
+  } catch (error) {
+    return serverErrorResponse('Failed to retrieve shared video', error);
+  }
+}
+
 export async function getVideoProgress(request, env, videoId) {
   return requireAuth(request, env, async (req, bindings, auth) => {
     if (!bindings.JOB_PROGRESS) return errorResponse('Job progress is unavailable', 503);

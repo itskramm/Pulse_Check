@@ -77,6 +77,13 @@ data class VideoShareRequest(
 )
 
 data class VideoShareResponse(
-    @SerializedName("shared_count")
-    val sharedCount: Int
+    @SerializedName("shared_count") val sharedCount: Int,
+    @SerializedName("shares") val shares: List<VideoShareResult> = emptyList()
+)
+
+data class VideoShareResult(
+    @SerializedName("phone") val phone: String?,
+    @SerializedName("access_url") val accessUrl: String,
+    @SerializedName("push_sent") val pushSent: Boolean = false,
+    @SerializedName("email_sent") val emailSent: Boolean = false
 )

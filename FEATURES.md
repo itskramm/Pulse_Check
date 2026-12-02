@@ -85,39 +85,39 @@
 
 | Service | Status | Notes |
 |---|---|---|
-| Firebase (pulsecheck-2264d) | ✅ | FCM working; Firebase retained for push notifications; backend decision superseded below |
-| Supabase | 🟡 | URL set, anon key missing. Selected for accounts/app data and job progress via private Postgres schema |
-| Railway + Supabase + R2 | 🟡 | Railway Node API, Supabase Postgres accounts/data/jobs, private R2 gallery files implemented; deployment/cutover pending |
+| Firebase Messaging (pulsecheck-2264d) | 🟡 | Railway sends FCM HTTP v1 pushes after the app registers device tokens; add the service-account secret and verify on two devices |
+| Supabase | 🟡 | Railway uses Supabase Postgres for accounts/app data, location, and upload jobs; D1 data migration and row-count verification remain |
+| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented; migrate legacy D1 data and verify on devices |
 
 ## 11. Known Blockers / Pending
 
-1. **Email delivery verification** — setup implemented; test with Gmail App Password on device (Section 3)
-2. **Firebase migration** — uploads use Cloudflare; location/user paths still include Supabase (Section 10)
-3. **Cloud-calling decision** — Twilio go/no-go from lead (Section 4)
-4. **Two-device E2E test** — never run on real devices
-5. **CompilationNotificationSender TODOs** — video alert sends not wired (Section 5)
+1. **Production delivery credentials** — add Firebase service-account JSON for Railway FCM; set `SMTPFAST_API_KEY` for server email or configure Gmail App Password in the app
+2. **Legacy data cutover** — preview and migrate D1 records; verify row counts and ID/sequence continuity
+3. **Email and push verification** — test SOS and video delivery on two registered devices
+4. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
 
 ## 12. Build
 
 - `./gradlew assembleDebug` — SUCCESS
 - Debug APK ~65 MB at `app/build/outputs/apk/debug/app-debug.apk`
 
-## 13. Implementation plan and current work
+## 13. Implementation plan
 
-1. **Email setup** — implemented dialog, validation, self-addressed test email, encrypted credential migration, and backup exclusions. Verify on a device with user-provided Gmail credentials.
-2. **Clip retention** — implemented cleanup only after a compilation is saved; preserve originals on compilation failure and never delete the replacement. Test missing/empty replacements and self-deletion protection.
-3. **Recipient delivery** — replace logging-only notification helpers with actual delivery, track failures accurately, and grant recipient access before sending video links. Existing Cloudflare file URLs require authentication and cannot be treated as public links.
-4. **Firebase migration** — first resolve account continuity: Firebase uses anonymous identities while Cloudflare uses separate account IDs. Preserve/link existing identities or explicitly choose a fresh-account migration; then implement Storage, Firestore user/location/video records, contact authorization rules, gallery readers, and upload retries together. Do not switch writers without switching readers.
-5. **Cloud calling** — needs provider and budget decision; retain current sequential calling until then.
-6. **Validation** — Kotlin compilation and unit tests passed, including three clip-retention tests. Next exercise email, compilation/retention, recipient access, offline retries, and live tracking on two physical devices. Do not mark remote services verified based on compilation alone.
+1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. Add `FCM_SERVICE_ACCOUNT_JSON`; add `SMTPFAST_API_KEY` if video emails should send from Railway. Rotate the legacy FCM server credential that was previously embedded in the APK.
+2. **Migrate existing app records.** Preview D1 row counts, pause writes to the old API for cutover, copy users, contacts, alerts, location history, sessions, and metadata into the private Supabase schema, then verify row counts and ID/sequence continuity. Preserve D1 until verification passes.
+3. **Verify the Railway app cutover.** Android now defaults to the Railway API; verify registration/login, contacts, alerts, authorized live location, notification history, R2 upload/progress/gallery, and expiring video shares with production accounts.
+4. **Verify delivery on devices.** The API registers device tokens and sends SOS/video FCM through HTTP v1. Video email uses Railway SMTPfast when configured or the user's Gmail App Password. Confirm each channel with two registered devices.
+5. **Validate retention and reliability.** Exercise interrupted uploads, retry/backoff, stale-job recovery, upload idempotency and receiver authorization on physical devices with Wi-Fi and cellular connectivity.
+6. **Decide whether cloud voice calling is needed.** Current calls are sequential through Android telephony. If simultaneous server-originated calls are still required, choose a provider, caller ID, regions, expected volume and budget before implementation.
 
 ## 14. Revised backend decision (December 3, 2026)
 
 The user selected **R2 for gallery files**, **Supabase for accounts/app data and job
-progress**, and **Railway for concurrent API requests**. This supersedes the Firebase
-migration plan in Section 13. “Multiple calls” means API requests, not voice calls.
+progress**, and **Railway for concurrent API requests**. Firebase Messaging remains
+in use only as the mobile push transport; it is not an app database or backend.
 
-Implementation and CLI cutover steps are in `pulsecheck-api/server/README.md`.
-Existing IDs and login contracts are retained through a private Postgres schema.
-The Android API URL is configurable with `-PPULSECHECK_API_URL=https://...`.
-The old endpoint remains the default until deployment and data migration are verified.
+The Railway API is deployed and its health check passes. The Android API URL is
+configurable with `-PPULSECHECK_API_URL=https://...` and now defaults to Railway.
+Location access is through authenticated API checks, and public Supabase location
+table access has been revoked. Existing D1 records still need migration and cutover
+verification. Video recipient links expire after 72 hours.

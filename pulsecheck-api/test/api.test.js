@@ -29,6 +29,10 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
     const accounts = await Promise.all(registrations.map(async response => (await response.json()).data));
     assert.equal(new Set(accounts.map(account => account.user.id)).size, 12);
     const owner = accounts[0], stranger = accounts[1];
+    assert.equal((await api('/api/fcm/register', 'POST', { token: 'device-token', device_id: 'android-test' }, owner.session.token)).status, 201);
+    assert.equal((await api('/api/notifications', 'POST', {
+      user_id: stranger.user.id, type: 'sos_received', message: 'forbidden'
+    }, owner.session.token)).status, 403);
     const created = await api('/api/videos', 'POST', {
       file_path: 'pending', file_name: 'test.mp4', duration_ms: 1000, file_size_bytes: 4, is_encrypted: false
     }, owner.session.token);
@@ -44,11 +48,18 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
     assert.equal(await (await api(`/api/videos/${id}/file`, 'GET', null, owner.session.token)).text(), 'test');
     const contact = await env.DB.prepare('INSERT INTO contacts (user_id, name, phone) VALUES (?, ?, ?)')
       .bind(owner.user.id, 'Recipient', stranger.user.phone).run();
-    assert.equal((await api(`/api/videos/${id}/share`, 'POST', { contact_ids: [contact.meta.last_row_id] }, owner.session.token)).status, 200);
+    const shared = await api(`/api/videos/${id}/share`, 'POST', { contact_ids: [contact.meta.last_row_id] }, owner.session.token);
+    assert.equal(shared.status, 200);
+    const shareData = (await shared.json()).data;
+    assert.equal(shareData.shares.length, 1);
+    const publicFile = await api(new URL(shareData.shares[0].access_url).pathname);
+    assert.equal(publicFile.status, 200);
+    assert.equal(await publicFile.text(), 'test');
     assert.equal((await api(`/api/videos/${id}/file`, 'GET', null, stranger.session.token)).status, 200);
     const received = await api('/api/videos/received', 'GET', null, stranger.session.token);
     assert.equal((await received.json()).data.videos.length, 1);
     await env.DB.prepare('UPDATE video_sharing SET access_expires_at = ? WHERE video_id = ?').bind(0, id).run();
+    assert.equal((await api(new URL(shareData.shares[0].access_url).pathname)).status, 404);
     assert.equal((await api(`/api/videos/${id}/file`, 'GET', null, stranger.session.token)).status, 404);
     await env.DB.prepare("UPDATE jobs SET status = 'uploading', updated_at = ? WHERE video_id = ?").bind(Date.now(), id).run();
     const overlapping = new Request(`http://test/api/videos/${id}/file`, { method: 'PUT', body: 'test',
@@ -68,5 +79,12 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
     assert.equal(live.status, 200);
     assert.equal((await live.json()).data.locations[0].latitude, 14.5995);
     assert.equal((await api(`/api/location/live?phone=${encodeURIComponent(owner.user.phone)}`, 'GET', null, accounts[2].session.token)).status, 403);
+    const receivedNotifications = await api(`/api/notifications/${stranger.user.id}`, 'GET', null, stranger.session.token);
+    const incoming = (await receivedNotifications.json()).data.notifications.find(item => item.type === 'sos_received');
+    assert.equal(incoming.sender_id, owner.user.phone);
+    const history = await api(`/api/alerts/${owner.user.id}?page=1&limit=100`, 'GET', null, owner.session.token);
+    assert.equal((await history.json()).data.alerts.length, 1);
+    assert.equal((await api(`/api/alerts/${alertId}`, 'DELETE', null, owner.session.token)).status, 204);
+    assert.equal((await api(`/api/alerts/${alertId}`, 'DELETE', null, stranger.session.token)).status, 404);
   } finally { await postgres.close(); }
 });

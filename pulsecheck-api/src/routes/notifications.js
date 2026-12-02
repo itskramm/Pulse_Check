@@ -24,10 +24,11 @@ export async function getNotifications(request, env, userId) {
       const offset = (page - 1) * limit;
 
       const notifications = await env.DB.prepare(`
-        SELECT id, user_id, type, message, time, sender_id, is_read, created_at
-        FROM notifications
-        WHERE user_id = ?
-        ORDER BY time DESC
+        SELECT n.id, n.user_id, n.type, n.message, n.time,
+               COALESCE(sender.phone, n.sender_id::text) AS sender_id, n.is_read, n.created_at
+        FROM notifications n LEFT JOIN users sender ON sender.id = n.sender_id
+        WHERE n.user_id = ?
+        ORDER BY n.time DESC
         LIMIT ? OFFSET ?
       `).bind(targetId, limit, offset).all();
 
@@ -63,6 +64,7 @@ export async function createNotification(request, env) {
       if (!validateInteger(user_id)) {
         return errorResponse('Valid user_id is required');
       }
+      if (user_id !== auth.user.id) return errorResponse('Unauthorized', 403);
       if (!validateNotificationType(type)) {
         return errorResponse('Invalid notification type');
       }

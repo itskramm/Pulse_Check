@@ -9,8 +9,8 @@ import { errorResponse } from './utils/response.js';
 import { registerUser, loginUser, logoutUser, getUser, updateUser, resetPassword } from './routes/users.js';
 import { getContacts, createContact, updateContact, deleteContact, searchContacts } from './routes/contacts.js';
 import { getNotifications, createNotification, markNotificationRead, deleteNotification, getUnreadCount } from './routes/notifications.js';
-import { createAlert, getUserAlerts, getAlert, updateAlertStatus, getAlertLocationUpdates } from './routes/alerts.js';
-import { uploadVideoFile, downloadOwnVideoFile, getVideoProgress, getReceivedVideos } from './routes/video-storage.js';
+import { createAlert, getUserAlerts, getAlert, updateAlertStatus, getAlertLocationUpdates, deleteAlert } from './routes/alerts.js';
+import { uploadVideoFile, downloadOwnVideoFile, downloadSharedVideoFile, getVideoProgress, getReceivedVideos } from './routes/video-storage.js';
 import { createVideo, getUserVideos, getVideo, updateVideo, deleteVideo, shareVideo, getSharedVideos } from './routes/videos.js';
 import { saveLocationUpdate, getLocationTracking, getLiveLocation } from './routes/location.js';
 import { registerFCMToken, updateFCMToken, unregisterFCMToken } from './routes/fcm.js';
@@ -93,9 +93,12 @@ export async function handleRequest(request, env) {
       const alertId = path.split('/')[3];
       response = await updateAlertStatus(request, env, alertId);
     } else if (path.match(/^\/api\/alerts\/\d+$/) && method === 'GET') {
-      const segments = path.split('/');
-      const alertId = segments[3];
-      response = await getAlert(request, env, alertId);
+      const id = path.split('/')[3];
+      response = url.searchParams.has('page') || url.searchParams.has('limit')
+        ? await getUserAlerts(request, env, id)
+        : await getAlert(request, env, id);
+    } else if (path.match(/^\/api\/alerts\/\d+$/) && method === 'DELETE') {
+      response = await deleteAlert(request, env, path.split('/')[3]);
     } else if (path === '/api/alerts' && method === 'POST') {
       response = await createAlert(request, env);
     } else if (path.match(/^\/api\/alerts\/\d+$/) && method === 'GET') {
@@ -106,6 +109,8 @@ export async function handleRequest(request, env) {
     // Videos routes
     else if (path === '/api/videos/received' && method === 'GET') {
       response = await getReceivedVideos(request, env);
+    } else if (path.match(/^\/api\/videos\/shared\/[a-f0-9]{64}\/file$/i) && method === 'GET') {
+      response = await downloadSharedVideoFile(request, env, path.split('/')[4]);
     } else if (path.match(/^\/api\/videos\/\d+\/progress$/) && method === 'GET') {
       response = await getVideoProgress(request, env, path.split('/')[3]);
     } else if (path.match(/^\/api\/videos\/\d+\/file$/) && method === 'PUT') {

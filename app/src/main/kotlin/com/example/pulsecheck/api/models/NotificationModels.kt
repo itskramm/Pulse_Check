@@ -21,8 +21,11 @@ data class Notification(
     @SerializedName("sender_id")
     val senderId: String?,
     
+    @SerializedName("time")
+    val time: Long,
+
     @SerializedName("created_at")
-    val createdAt: String
+    val createdAt: Long
 )
 
 data class NotificationRequest(

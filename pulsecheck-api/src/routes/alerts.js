@@ -3,8 +3,9 @@
  */
 
 import { validateAlertStatus, validateNotEmpty, validateInteger } from '../utils/validation.js';
-import { successResponse, errorResponse, createdResponse, notFoundResponse, serverErrorResponse } from '../utils/response.js';
+import { successResponse, errorResponse, createdResponse, notFoundResponse, noContentResponse, serverErrorResponse } from '../utils/response.js';
 import { requireAuth } from '../middleware/auth.js';
+import { sendFcmToUser } from '../utils/fcm.js';
 
 /**
  * POST /api/alerts
@@ -61,10 +62,28 @@ export async function createAlert(request, env) {
         VALUES (?, 'sos_sent', ?, ?, 0, ?)
       `).bind(
         auth.user.id,
-        `SOS alert sent to ${contacts_sent}`,
+        `🚨 SOS sent to ${contacts_sent.split(',').filter(phone => phone.trim()).length} contact(s). Location: ${location || 'Unknown'}`,
         now,
         now
       ).run();
+
+      const recipients = await env.DB.prepare(`SELECT DISTINCT u.id, u.full_name, u.phone
+        FROM contacts c JOIN users u ON regexp_replace(u.phone, '\\D', '', 'g') = regexp_replace(c.phone, '\\D', '', 'g')
+        WHERE c.user_id = ?`).bind(auth.user.id).all();
+      await Promise.all((recipients.results || []).map(async recipient => {
+        if (recipient.id === auth.user.id) return;
+        const message = `${auth.user.full_name || 'Your contact'} needs help! Location: ${location || 'Unknown'}`;
+        await env.DB.prepare(`INSERT INTO notifications (user_id, type, message, time, sender_id, is_read, created_at)
+          VALUES (?, 'sos_received', ?, ?, ?, 0, ?)`).bind(recipient.id, message, now, auth.user.id, now).run();
+        try {
+          await sendFcmToUser(env, recipient.id, { title: 'SOS ALERT', body: message }, {
+            type: 'SOS_ALERT', sender_id: auth.user.phone, sender_name: auth.user.full_name || 'Your contact',
+            location: location || 'Unknown', maps_link: `https://maps.google.com/?q=${encodeURIComponent(location || '')}`
+          });
+        } catch (pushError) {
+          console.error('SOS push delivery failed:', pushError.message);
+        }
+      }));
 
       return createdResponse({
         id: alertId,
@@ -189,6 +208,22 @@ export async function updateAlertStatus(request, env, alertId) {
       return successResponse({ status }, 'Alert status updated');
     } catch (error) {
       return serverErrorResponse('Failed to update alert status', error);
+    }
+  });
+}
+
+export async function deleteAlert(request, env, alertId) {
+  return requireAuth(request, env, async (req, bindings, auth) => {
+    try {
+      const id = parseInt(alertId);
+      const alert = await bindings.DB.prepare('SELECT user_id FROM alert_history WHERE id = ? LIMIT 1')
+        .bind(id).first();
+      if (!alert) return notFoundResponse('Alert not found');
+      if (alert.user_id !== auth.user.id) return errorResponse('Unauthorized', 403);
+      await bindings.DB.prepare('DELETE FROM alert_history WHERE id = ?').bind(id).run();
+      return noContentResponse();
+    } catch (error) {
+      return serverErrorResponse('Failed to delete alert', error);
     }
   });
 }

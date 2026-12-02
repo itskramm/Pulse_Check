@@ -38,13 +38,22 @@ class PulseCheckMessagingService : FirebaseMessagingService() {
         val location   = data["location"] ?: "Unknown"
         val mapsLink   = data["maps_link"] ?: ""
 
+        if (type == "VIDEO_SHARED") {
+            val videoUrl = data["video_url"] ?: return
+            val notifDb = NotificationDatabaseHelper(this)
+            notifDb.addNotification(NotificationDatabaseHelper.TYPE_VIDEO_SHARED,
+                message.notification?.body ?: "An emergency video was shared with you", senderId = senderId)
+            notifDb.close()
+            showVideoNotification(message.notification?.title ?: "Emergency video shared", videoUrl)
+            return
+        }
         if (type != "SOS_ALERT") return
 
         // 1 — Store in local notifications DB so it appears in Notification.kt
         val notifDb = NotificationDatabaseHelper(this)
         notifDb.addNotification(
             type    = NotificationDatabaseHelper.TYPE_SOS_RECEIVED,
-            message = "🚨 $senderName needs help!\n📍 Location: $location\n\nTap to view live location on map.",
+            message = "$senderName needs help! Location: $location",
             senderId = senderId
         )
         notifDb.close()
@@ -108,16 +117,26 @@ class PulseCheckMessagingService : FirebaseMessagingService() {
         nm.notify(System.currentTimeMillis().toInt(), notification)
     }
 
+    private fun showVideoNotification(title: String, videoUrl: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH))
+        }
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(videoUrl)).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pending = PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(System.currentTimeMillis().toInt(), NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.notifications)
+            .setContentTitle(title)
+            .setContentText("Tap to view the private video link")
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build())
+    }
+
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        // Token refreshed — subscribe to the user's SOS topic
-        val session = SessionManager(this)
-        val userId = session.getUserPhone().ifBlank { return }
-        val topic = "sos_contacts_${userId.replace("+", "").replace(" ", "")}"
-        com.google.firebase.messaging.FirebaseMessaging.getInstance()
-            .subscribeToTopic(topic)
-            .addOnSuccessListener {
-                android.util.Log.d("FCM", "Subscribed to topic: $topic")
-            }
+        FcmTokenRegistrar.register(this)
     }
 }

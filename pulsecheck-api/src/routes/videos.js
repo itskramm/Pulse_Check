@@ -6,6 +6,11 @@ import { validateInteger, validateNotEmpty } from '../utils/validation.js';
 import { successResponse, errorResponse, createdResponse, notFoundResponse, noContentResponse, serverErrorResponse } from '../utils/response.js';
 import { requireAuth } from '../middleware/auth.js';
 import { generateAccessToken } from '../utils/crypto.js';
+import { sendFcmToUser } from '../utils/fcm.js';
+
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
 
 /**
  * POST /api/videos
@@ -262,7 +267,7 @@ export async function shareVideo(request, env, videoId) {
 
       // Verify video ownership
       const video = await env.DB.prepare(
-        'SELECT user_id FROM videos WHERE id = ? LIMIT 1'
+        'SELECT user_id, file_name, file_path, uploaded_to_cloud FROM videos WHERE id = ? LIMIT 1'
       ).bind(id).first();
 
       if (!video) {
@@ -271,10 +276,13 @@ export async function shareVideo(request, env, videoId) {
       if (video.user_id !== auth.user.id) {
         return errorResponse('Unauthorized', 403);
       }
+      if (!video.uploaded_to_cloud || !video.file_path) return errorResponse('Video upload is not complete', 409);
 
       const now = Date.now();
       const expiresAt = now + (72 * 60 * 60 * 1000); // 72 hours
       const sharedCount = contact_ids.length;
+      const shares = [];
+      const baseUrl = (env.PUBLIC_API_URL || new URL(req.url).origin).replace(/\/$/, '');
 
       for (const contactId of contact_ids) {
         const owned = await env.DB.prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ?')
@@ -293,20 +301,59 @@ export async function shareVideo(request, env, videoId) {
           DO UPDATE SET access_token = ?, access_expires_at = ?, shared_at = ?
         `).bind(id, contactId, now, accessToken, expiresAt, accessToken, expiresAt, now).run();
 
-        const recipient = await env.DB.prepare('SELECT u.id FROM users u JOIN contacts c ON u.phone = c.phone WHERE c.id = ?')
+        const contact = await env.DB.prepare('SELECT name, phone, email FROM contacts WHERE id = ? AND user_id = ?')
+          .bind(contactId, auth.user.id).first();
+        const accessUrl = `${baseUrl}/api/videos/shared/${accessToken}/file`;
+        const recipient = await env.DB.prepare(`SELECT u.id FROM users u JOIN contacts c
+          ON regexp_replace(u.phone, '\\D', '', 'g') = regexp_replace(c.phone, '\\D', '', 'g') WHERE c.id = ?`)
           .bind(contactId).first();
-        if (!recipient) continue;
+        let pushSent = false;
+        let emailSent = false;
+        if (!recipient && !contact.email) {
+          shares.push({ contact_id: contactId, phone: contact.phone, access_url: accessUrl, push_sent: false, email_sent: false });
+          continue;
+        }
+        if (!recipient) {
+          // Email sharing remains available for contacts without an account.
+        } else {
         // Create notification for the registered recipient, not the contact row ID.
         await env.DB.prepare(`
           INSERT INTO notifications (user_id, type, message, time, sender_id, is_read, created_at)
           VALUES (?, 'video_shared', ?, ?, ?, 0, ?)
         `).bind(
           recipient.id,
-          'An emergency video has been shared with you',
+          `${auth.user.full_name || 'Your contact'} shared an emergency video`,
           now,
           auth.user.id,
           now
         ).run();
+          try {
+            pushSent = (await sendFcmToUser(env, recipient.id, { title: 'Emergency video shared', body: `${auth.user.full_name || 'Your contact'} shared an emergency video` }, {
+              type: 'VIDEO_SHARED', video_url: accessUrl, sender_name: auth.user.full_name || 'Your contact'
+            })) > 0;
+          } catch (pushError) {
+            console.error('Video push delivery failed:', pushError.message);
+          }
+        }
+        if (contact.email && env.SMTPFAST_API_KEY) {
+          try {
+            const mail = await fetch('https://api.smtpfa.st/v1/send', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${env.SMTPFAST_API_KEY}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                from: { email: env.SMTP_FROM_EMAIL || 'noreply@pulsecheck.app', name: 'PulseCheck Emergency' },
+                to: [{ email: contact.email, name: contact.name || contact.email }],
+                subject: `Emergency video shared by ${auth.user.full_name || 'your contact'}`,
+                html: `<p>${escapeHtml(auth.user.full_name || 'Your contact')} shared an emergency video with you.</p><p><a href="${accessUrl}">Watch video</a></p><p>This private link expires in 72 hours.</p>`
+              })
+            });
+            emailSent = mail.ok;
+          } catch (mailError) {
+            console.error('Video email delivery failed:', mailError.message);
+          }
+        }
+        shares.push({ contact_id: contactId, phone: contact.phone, email: contact.email, name: contact.name,
+          access_url: accessUrl, push_sent: pushSent, email_sent: emailSent });
       }
 
       // Update shared count
@@ -316,7 +363,8 @@ export async function shareVideo(request, env, videoId) {
 
       return successResponse({
         shared_count: sharedCount,
-        expires_at: expiresAt
+        expires_at: expiresAt,
+        shares
       }, 'Video shared successfully');
     } catch (error) {
       return serverErrorResponse('Failed to share video', error);

@@ -31,7 +31,7 @@ data class AlertHistory(
     val pathDuration: Long?,
     
     @SerializedName("path_points")
-    val pathPoints: Int?,
+    val pathPoints: String?,
     
     @SerializedName("created_at")
     val createdAt: String
@@ -54,7 +54,7 @@ data class AlertRequest(
     val pathDuration: Long? = 0L,
     
     @SerializedName("path_points")
-    val pathPoints: Int? = 0
+    val pathPoints: String? = null
 )
 
 data class AlertCreateResponse(

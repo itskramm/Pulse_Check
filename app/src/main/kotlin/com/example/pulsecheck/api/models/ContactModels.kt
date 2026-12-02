@@ -72,7 +72,8 @@ data class ContactRequest(
     val avatarRes: Int?
 )
 
-data class ContactListResponse(
-    @SerializedName("contacts")
-    val contacts: List<Contact>
+data class ContactMutationResponse(
+    @SerializedName("id") val id: Int,
+    @SerializedName("name") val name: String,
+    @SerializedName("phone") val phone: String
 )

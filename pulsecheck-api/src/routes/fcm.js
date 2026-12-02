@@ -44,10 +44,7 @@ export async function registerFCMToken(request, env) {
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).bind(auth.user.id, token, device_id || null, subscribed_topics || null, now, now, now).run();
 
-      return createdResponse({
-        id: result.meta.last_row_id,
-        token
-      }, 'FCM token registered');
+      return createdResponse({ id: result.meta.last_row_id }, 'FCM token registered');
     } catch (error) {
       return serverErrorResponse('Failed to register FCM token', error);
     }

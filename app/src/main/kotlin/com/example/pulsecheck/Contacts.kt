@@ -8,6 +8,10 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class Contacts : AppCompatActivity() {
     private lateinit var dbHelper: ContactDatabaseHelper
@@ -25,6 +29,7 @@ class Contacts : AppCompatActivity() {
             dbHelper.deleteContact(item.getName(), item.getNumber())
             contacts.removeAt(position)
             adapter.notifyItemRemoved(position)
+            lifecycleScope.launch(Dispatchers.IO) { dbHelper.syncWithServer() }
         }, dbHelper)
         recyclerView.adapter = adapter
         findViewById<ImageView>(R.id.icon_settings)?.setOnClickListener { }
@@ -55,6 +60,14 @@ class Contacts : AppCompatActivity() {
         contacts.clear()
         contacts.addAll(dbHelper.getAllContacts())
         adapter.notifyDataSetChanged()
+        lifecycleScope.launch(Dispatchers.IO) {
+            dbHelper.syncWithServer()
+            withContext(Dispatchers.Main) {
+                contacts.clear()
+                contacts.addAll(dbHelper.getAllContacts())
+                adapter.notifyDataSetChanged()
+            }
+        }
     }
 
     private fun filterContacts() {

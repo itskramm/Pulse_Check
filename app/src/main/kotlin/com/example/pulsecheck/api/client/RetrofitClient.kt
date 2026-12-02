@@ -201,6 +201,10 @@ object RetrofitClient {
     val notificationService: NotificationApiService by lazy {
         getRetrofit().create(NotificationApiService::class.java)
     }
+
+    val fcmService: FcmApiService by lazy {
+        getRetrofit().create(FcmApiService::class.java)
+    }
     
     val alertService: AlertApiService by lazy {
         getRetrofit().create(AlertApiService::class.java)

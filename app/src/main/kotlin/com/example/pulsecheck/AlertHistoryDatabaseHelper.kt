@@ -4,6 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
+import com.example.pulsecheck.api.client.NetworkHelper
+import com.example.pulsecheck.api.client.RetrofitClient
+import com.example.pulsecheck.api.client.SessionManager
+import kotlinx.coroutines.runBlocking
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +26,7 @@ class AlertHistoryDatabaseHelper(context: Context) :
             db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COL_PATH_DURATION INTEGER DEFAULT 0")
             db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COL_PATH_POINTS INTEGER DEFAULT 0")
         }
+        if (oldVersion < 3) db.execSQL("ALTER TABLE $TABLE_HISTORY ADD COLUMN $COL_SERVER_ID INTEGER")
     }
 
     fun logAlert(triggerType: String, contactsSent: Int, status: String, location: String?): Long =
@@ -78,8 +84,85 @@ class AlertHistoryDatabaseHelper(context: Context) :
         return items
     }
 
-    fun clearHistory() {
+    fun attachServerAlert(localId: Long, serverId: Int) {
+        val values = ContentValues().apply { put(COL_SERVER_ID, serverId) }
+        getWritableDatabase().use { it.update(TABLE_HISTORY, values, "$COL_ID=?", arrayOf(localId.toString())) }
+    }
+
+    fun syncWithServer() {
+        val session = SessionManager.getInstance(context)
+        val userId = session.getUserId()
+        if (userId <= 0 || session.getSessionToken().isNullOrBlank()) return
+        try {
+            val result = runBlocking {
+                NetworkHelper.executeApiCall { RetrofitClient.alertService.getAlertHistory(userId) }
+            }
+            val remote = when (result) {
+                is NetworkHelper.ApiResult.Success -> result.data.data?.alerts.orEmpty()
+                is NetworkHelper.ApiResult.Error -> return
+            }
+            val db = getWritableDatabase()
+            db.use {
+                it.beginTransaction()
+                try {
+                    remote.forEach { alert ->
+                        val found = it.query(TABLE_HISTORY, arrayOf(COL_ID), "$COL_SERVER_ID=?",
+                            arrayOf(alert.id.toString()), null, null, null).use { cursor -> cursor.moveToFirst() }
+                        if (found) return@forEach
+                        val localId = it.query(TABLE_HISTORY, arrayOf(COL_ID),
+                            "$COL_SERVER_ID IS NULL AND $COL_TRIGGER_TYPE=? AND $COL_TIMESTAMP BETWEEN ? AND ?",
+                            arrayOf(alert.triggerType, (alert.timestamp - 60_000).toString(), (alert.timestamp + 60_000).toString()),
+                            null, null, null).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+                        if (localId != null) {
+                            it.update(TABLE_HISTORY, ContentValues().apply { put(COL_SERVER_ID, alert.id) },
+                                "$COL_ID=?", arrayOf(localId.toString()))
+                        } else {
+                            val timestamp = alert.timestamp
+                            val date = Date(timestamp)
+                            val contacts = alert.contactsSent.split(',').count { phone -> phone.isNotBlank() }
+                            val values = ContentValues().apply {
+                                put(COL_TRIGGER_TYPE, alert.triggerType)
+                                put(COL_TIMESTAMP, timestamp)
+                                put(COL_DATE_DISPLAY, SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(date))
+                                put(COL_TIME_DISPLAY, SimpleDateFormat("h:mm a", Locale.getDefault()).format(date))
+                                put(COL_CONTACTS_SENT, contacts)
+                                put(COL_STATUS, alert.status)
+                                put(COL_LOCATION, alert.location ?: "Unknown")
+                                put(COL_PATH_DISTANCE, alert.pathDistance ?: 0.0)
+                                put(COL_PATH_DURATION, alert.pathDuration ?: 0L)
+                                put(COL_PATH_POINTS, alert.pathPoints?.toIntOrNull() ?: 0)
+                                put(COL_SERVER_ID, alert.id)
+                            }
+                            it.insert(TABLE_HISTORY, null, values)
+                        }
+                    }
+                    it.setTransactionSuccessful()
+                } finally { it.endTransaction() }
+            }
+        } catch (e: Exception) {
+            Log.w("AlertHistory", "Alert sync deferred: ${e.message}")
+        }
+    }
+
+    fun clearHistory(): Boolean {
+        val serverIds = getReadableDatabase().use { db ->
+            db.query(TABLE_HISTORY, arrayOf(COL_SERVER_ID), "$COL_SERVER_ID IS NOT NULL", null, null, null, null).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) }
+            }
+        }
+        if (serverIds.isNotEmpty()) {
+            val session = SessionManager.getInstance(context)
+            if (session.getUserId() <= 0 || session.getSessionToken().isNullOrBlank()) return false
+            val allDeleted = runBlocking {
+                serverIds.all { id -> runCatching {
+                    val response = RetrofitClient.alertService.deleteAlert(id)
+                    response.isSuccessful || response.code() == 404
+                }.getOrDefault(false) }
+            }
+            if (!allDeleted) return false
+        }
         getWritableDatabase().use { it.delete(TABLE_HISTORY, null, null) }
+        return true
     }
 
     data class AlertWithVideos(val alert: AlertHistoryItem, val videos: List<VideoRecord>)
@@ -126,9 +209,10 @@ class AlertHistoryDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "pulsecheck_history.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         const val TABLE_HISTORY = "alert_history"
         const val COL_ID = "_id"
+        private const val COL_SERVER_ID = "server_id"
         const val COL_TRIGGER_TYPE = "trigger_type"
         const val COL_TIMESTAMP = "timestamp"
         const val COL_DATE_DISPLAY = "date_display"
@@ -145,6 +229,6 @@ class AlertHistoryDatabaseHelper(context: Context) :
             "$COL_TIME_DISPLAY TEXT NOT NULL, $COL_CONTACTS_SENT INTEGER DEFAULT 0, " +
             "$COL_STATUS TEXT NOT NULL, $COL_LOCATION TEXT DEFAULT 'Unknown', " +
             "$COL_PATH_DISTANCE REAL DEFAULT 0, $COL_PATH_DURATION INTEGER DEFAULT 0, " +
-            "$COL_PATH_POINTS INTEGER DEFAULT 0);"
+            "$COL_PATH_POINTS INTEGER DEFAULT 0, $COL_SERVER_ID INTEGER);"
     }
 }

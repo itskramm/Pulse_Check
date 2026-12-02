@@ -97,6 +97,13 @@ class HomeViewModel(
         refreshProfile()
         refreshContactCount()
         refreshContactsPreview()
+        viewModelScope.launch(Dispatchers.IO) {
+            dbHelper.syncWithServer()
+            withContext(Dispatchers.Main) {
+                refreshContactCount()
+                refreshContactsPreview()
+            }
+        }
     }
 
     fun refreshProfile() {
@@ -402,7 +409,7 @@ class HomeViewModel(
                 "Reason: $reason\n\n" +
                 "Open PulseCheck app to see live location updates."
 
-            withContext(Dispatchers.IO) {
+            val localAlertId = withContext(Dispatchers.IO) {
                 historyDb.logAlert(reason, contacts.size, "Dispatched", locText)
             }
 
@@ -438,6 +445,7 @@ class HomeViewModel(
                         val alert = result.data.data
                         if (result.data.success && alert != null && currentSosAlertId == sosSessionId) {
                             serverSosAlertId = alert.id
+                            historyDb.attachServerAlert(localAlertId, alert.id.toInt())
                             Log.d("PulseCheck", "SOS alert synced to Railway: ${alert.id}")
                         }
                     }
@@ -477,11 +485,6 @@ class HomeViewModel(
                         sendEmailsSuspend(context, contacts, locText, mapsLink, timestamp, reason)
                     }
                 }
-            }
-
-            // Job 3: FCM push
-            viewModelScope.launch(Dispatchers.IO) {
-                FcmNotificationSender.sendSosNotification(context, userId, userName, locText, mapsLink)
             }
 
             // Job 4: Live location push

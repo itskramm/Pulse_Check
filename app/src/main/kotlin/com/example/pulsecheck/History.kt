@@ -17,6 +17,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,7 +59,7 @@ class History : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        loadHistory()
+        syncHistory()
     }
 
     private fun loadHistory() {
@@ -85,6 +89,13 @@ class History : AppCompatActivity() {
         )
     }
 
+    private fun syncHistory() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { historyDb.syncWithServer() }
+            loadHistory()
+        }
+    }
+
     private fun confirmClearHistory() {
         if (historyDb.getTotalAlertCount() == 0) {
             Toast.makeText(this, "No history to clear", Toast.LENGTH_SHORT).show()
@@ -94,9 +105,15 @@ class History : AppCompatActivity() {
             .setTitle("Clear Alert History")
             .setMessage("This will permanently delete all SOS alert records. Continue?")
             .setPositiveButton("Clear All") { _, _ ->
-                historyDb.clearHistory()
-                loadHistory()
-                Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val cleared = withContext(Dispatchers.IO) { historyDb.clearHistory() }
+                    if (cleared) {
+                        loadHistory()
+                        Toast.makeText(this@History, "History cleared", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@History, "Couldn't clear synced history. Check your connection and try again.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }.setNegativeButton("Cancel", null).show()
     }
 

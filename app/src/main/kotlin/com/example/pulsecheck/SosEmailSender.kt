@@ -15,6 +15,8 @@ import javax.mail.Session
 import javax.mail.Transport
 import javax.mail.internet.InternetAddress
 import javax.mail.internet.MimeMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object SosEmailSender {
     private const val TAG = "SosEmailSender"
@@ -123,6 +125,21 @@ object SosEmailSender {
             }
         }.start()
     }
+
+    suspend fun sendCustomEmail(ctx: Context, recipient: String, senderName: String, subject: String, htmlBody: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val senderEmail = getSenderEmail(ctx)
+            val senderPassword = getSenderPassword(ctx)
+            if (senderEmail.isBlank() || senderPassword.isBlank() || recipient.isBlank()) return@withContext false
+            runCatching {
+                MimeMessage(createGmailSession(senderEmail, senderPassword)).apply {
+                    setFrom(InternetAddress(senderEmail, senderName))
+                    addRecipient(Message.RecipientType.TO, InternetAddress(recipient))
+                    setSubject(subject)
+                    setContent(htmlBody, "text/html; charset=utf-8")
+                }.also(Transport::send)
+            }.onFailure { Log.e(TAG, "Custom email failed for $recipient", it) }.isSuccess
+        }
 
     private fun createGmailSession(email: String, password: String): Session {
         val props = Properties().apply {

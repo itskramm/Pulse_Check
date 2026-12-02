@@ -20,6 +20,11 @@ The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is ser
 3. Issue R2 S3 credentials restricted to Object Read & Write for the existing bucket.
    Wrangler OAuth credentials are not S3 access keys. Set secrets using Railway's
    dashboard or `railway variable set NAME --stdin --skip-deploys`.
+   Set `PUBLIC_API_URL` to the Railway public domain. For server push delivery, set
+   `FCM_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON (FCM HTTP v1;
+   never put this credential in the APK). Set `SMTPFAST_API_KEY` if server-side video
+   emails should be used; otherwise the Android client can use its configured Gmail
+   App Password. Keep these secrets in Railway variables.
 4. Preview account/data migration from the repository root:
    `python3 pulsecheck-api/server/migrate-d1.py`. Pause writes to the old Worker,
    then run with `--apply`. The target tables must be empty; source data is retained.
@@ -28,7 +33,9 @@ The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is ser
    `railway config apply` before `railway up` and `railway domain`. If the service
    still has a legacy Config File path, use `railway config migrate cutover` only
    when credentials are configured: that command redeploys the service.
-   Check `/health` and authenticated upload/list/download/progress calls.
+   Check `/health`, authenticated upload/list/download/progress calls, contact-authorized
+   live location, and an expiring shared-video link. Shared-video links are bearer links
+   valid for 72 hours, so send them only to the selected contact.
 6. Build Android with `./gradlew assembleDebug
    -PPULSECHECK_API_URL=https://YOUR-RAILWAY-DOMAIN` from the root. All API and
    upload clients use this value. Keep the old URL until migration and health checks pass.

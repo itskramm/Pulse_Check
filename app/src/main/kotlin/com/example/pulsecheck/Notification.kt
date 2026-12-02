@@ -12,6 +12,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class Notification : AppCompatActivity() {
 
@@ -35,7 +39,10 @@ class Notification : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        loadNotifications()
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { notifDb.syncWithServer() }
+            loadNotifications()
+        }
     }
 
     private fun loadNotifications() {
@@ -74,9 +81,15 @@ class Notification : AppCompatActivity() {
             .setTitle("Clear Notifications")
             .setMessage("Delete all notifications?")
             .setPositiveButton("Delete All") { _, _ ->
-                notifDb.clearAll()
-                loadNotifications()
-                Toast.makeText(this, "All notifications cleared", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val cleared = withContext(Dispatchers.IO) { notifDb.clearAll() }
+                    if (cleared) {
+                        loadNotifications()
+                        Toast.makeText(this@Notification, "All notifications cleared", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@Notification, "Couldn't clear synced notifications. Check your connection and try again.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }.setNegativeButton("Cancel", null).show()
     }
 

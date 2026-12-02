@@ -56,15 +56,7 @@ class Login : AppCompatActivity() {
         session.saveUserName(name)
         session.saveUserPhone(phoneValue)
         
-        // Subscribe to FCM topic for SOS notifications
-        val topic = "sos_contacts_${phoneValue.replace("+", "").replace(" ", "").replace("-", "")}"
-        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic(topic)
-            .addOnSuccessListener {
-                android.util.Log.d("Login", "Subscribed to FCM topic: $topic")
-            }
-            .addOnFailureListener { e ->
-                android.util.Log.w("Login", "Failed to subscribe to FCM topic: $topic", e)
-            }
+        FcmTokenRegistrar.register(this)
         
         startActivity(Intent(this, home::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

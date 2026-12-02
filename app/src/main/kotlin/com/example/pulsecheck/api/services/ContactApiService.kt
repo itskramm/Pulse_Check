@@ -7,16 +7,16 @@ import retrofit2.http.*
 interface ContactApiService {
     
     @GET("/api/contacts/{userId}")
-    suspend fun getContacts(@Path("userId") userId: Int): Response<ApiResponse<ContactListResponse>>
+    suspend fun getContacts(@Path("userId") userId: Int): Response<ApiResponse<List<Contact>>>
     
     @POST("/api/contacts")
-    suspend fun addContact(@Body request: ContactRequest): Response<ApiResponse<Contact>>
+    suspend fun addContact(@Body request: ContactRequest): Response<ApiResponse<ContactMutationResponse>>
     
     @PUT("/api/contacts/{id}")
     suspend fun updateContact(
         @Path("id") contactId: Int,
         @Body request: ContactRequest
-    ): Response<ApiResponse<Contact>>
+    ): Response<ApiResponse<ContactMutationResponse>>
     
     @DELETE("/api/contacts/{id}")
     suspend fun deleteContact(@Path("id") contactId: Int): Response<ApiResponse<Unit>>
@@ -25,5 +25,5 @@ interface ContactApiService {
     suspend fun searchContacts(
         @Path("userId") userId: Int,
         @Query("q") query: String
-    ): Response<ApiResponse<ContactListResponse>>
+    ): Response<ApiResponse<List<Contact>>>
 }
