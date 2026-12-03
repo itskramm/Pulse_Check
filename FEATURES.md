@@ -86,15 +86,14 @@
 | Service | Status | Notes |
 |---|---|---|
 | Firebase Messaging (pulsecheck-2264d) | 🟡 | Railway sends FCM HTTP v1 pushes after the app registers device tokens; add the service-account secret and verify on two devices |
-| Supabase | 🟡 | Railway uses Supabase Postgres for accounts/app data, location, and upload jobs; D1 data migration and row-count verification remain |
-| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented; migrate legacy D1 data and verify on devices |
+| Supabase | ✅ | Railway uses Supabase Postgres for accounts/app data, location, and upload jobs; legacy D1 rows were reconciled and verified by ID and source columns |
+| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented; physical-device delivery verification remains |
 
 ## 11. Known Blockers / Pending
 
-1. **Production delivery credentials** — add Firebase service-account JSON for Railway FCM; set `SMTPFAST_API_KEY` for server email or configure Gmail App Password in the app
-2. **Legacy data cutover** — preview and migrate D1 records; verify row counts and ID/sequence continuity
-3. **Email and push verification** — test SOS and video delivery on two registered devices
-4. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
+1. **Production delivery credentials** — add Firebase service-account JSON for Railway FCM; set `SMTPFAST_API_KEY` for server email or configure Gmail App Password in the app. Rotate the old FCM server key previously embedded in the APK.
+2. **Email and push verification** — test SOS/video delivery on two registered devices
+3. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
 
 ## 12. Build
 
@@ -104,9 +103,9 @@
 ## 13. Implementation plan
 
 1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. Add `FCM_SERVICE_ACCOUNT_JSON`; add `SMTPFAST_API_KEY` if video emails should send from Railway. Rotate the legacy FCM server credential that was previously embedded in the APK.
-2. **Migrate existing app records.** Preview D1 row counts, pause writes to the old API for cutover, copy users, contacts, alerts, location history, sessions, and metadata into the private Supabase schema, then verify row counts and ID/sequence continuity. Preserve D1 until verification passes.
+2. **Legacy data reconciliation.** D1 records were upserted into the private Supabase schema without deleting D1 data. The read-only verifier confirms all 10 tables match by row ID and source columns, including location history. Keep D1 as a rollback copy until the old Worker is retired.
 3. **Verify the Railway app cutover.** Android now defaults to the Railway API; verify registration/login, contacts, alerts, authorized live location, notification history, R2 upload/progress/gallery, and expiring video shares with production accounts.
-4. **Verify delivery on devices.** The API registers device tokens and sends SOS/video FCM through HTTP v1. Video email uses Railway SMTPfast when configured or the user's Gmail App Password. Confirm each channel with two registered devices.
+4. **Verify delivery on devices.** The API registers device tokens and sends SOS/video FCM through HTTP v1. Add the FCM service-account JSON to Railway. Video email uses Railway SMTPfast when configured or the user's Gmail App Password. Confirm each channel with two registered devices.
 5. **Validate retention and reliability.** Exercise interrupted uploads, retry/backoff, stale-job recovery, upload idempotency and receiver authorization on physical devices with Wi-Fi and cellular connectivity.
 6. **Decide whether cloud voice calling is needed.** Current calls are sequential through Android telephony. If simultaneous server-originated calls are still required, choose a provider, caller ID, regions, expected volume and budget before implementation.
 
@@ -119,5 +118,6 @@ in use only as the mobile push transport; it is not an app database or backend.
 The Railway API is deployed and its health check passes. The Android API URL is
 configurable with `-PPULSECHECK_API_URL=https://...` and now defaults to Railway.
 Location access is through authenticated API checks, and public Supabase location
-table access has been revoked. Existing D1 records still need migration and cutover
-verification. Video recipient links expire after 72 hours.
+table access has been revoked. All legacy D1 records were reconciled to the private
+Supabase schema and row-verified; D1 is retained as rollback data. Video recipient
+links expire after 72 hours.

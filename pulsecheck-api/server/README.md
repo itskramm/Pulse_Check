@@ -25,9 +25,10 @@ The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is ser
    never put this credential in the APK). Set `SMTPFAST_API_KEY` if server-side video
    emails should be used; otherwise the Android client can use its configured Gmail
    App Password. Keep these secrets in Railway variables.
-4. Preview account/data migration from the repository root:
-   `python3 pulsecheck-api/server/migrate-d1.py`. Pause writes to the old Worker,
-   then run with `--apply`. The target tables must be empty; source data is retained.
+4. The legacy D1 rows have been reconciled into `pulsecheck` and verified with
+   `python3 pulsecheck-api/server/migrate-d1.py --verify`. D1 remains intact as a
+   rollback copy. For later backfills, pause writes to the old Worker, verify first,
+   then use `--apply`; it upserts by ID and does not delete target-only rows.
 5. From `pulsecheck-api`, run `npm test`. Review `railway config plan` for the
    generated `.railway/railway.ts` (variables remain unmanaged), then apply it with
    `railway config apply` before `railway up` and `railway domain`. If the service
@@ -52,8 +53,9 @@ with 409. A ten-minute stale-upload lease permits recovery after a server crash.
 against ownership or an unexpired share on every request; R2 stays private.
 
 Tests use embedded Postgres and fake object storage, never production accounts.
-Remote cutover still needs credentials, migration during a write pause, a Railway
-deployment and device testing. Cloud gallery currently loads the latest 100 items.
+Production health and the legacy row reconciliation are verified. FCM still needs a
+Firebase service-account secret in Railway, and SOS/video delivery needs two-device
+testing. Cloud gallery currently loads the latest 100 items.
 
 References: [Railway CLI deployment](https://docs.railway.com/cli/deploying),
 [Supabase connections and custom-role pooler usernames](https://supabase.com/docs/guides/database/connecting-to-postgres),
