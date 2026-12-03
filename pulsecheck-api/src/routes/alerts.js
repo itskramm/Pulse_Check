@@ -6,6 +6,7 @@ import { validateAlertStatus, validateNotEmpty, validateInteger } from '../utils
 import { successResponse, errorResponse, createdResponse, notFoundResponse, noContentResponse, serverErrorResponse } from '../utils/response.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendFcmToUser } from '../utils/fcm.js';
+import { phoneNumbersMatchSql } from '../utils/phone.js';
 
 /**
  * POST /api/alerts
@@ -68,7 +69,7 @@ export async function createAlert(request, env) {
       ).run();
 
       const recipients = await env.DB.prepare(`SELECT DISTINCT u.id, u.full_name, u.phone
-        FROM contacts c JOIN users u ON regexp_replace(u.phone, '\\D', '', 'g') = regexp_replace(c.phone, '\\D', '', 'g')
+        FROM contacts c JOIN users u ON ${phoneNumbersMatchSql('u.phone', 'c.phone')}
         WHERE c.user_id = ?`).bind(auth.user.id).all();
       await Promise.all((recipients.results || []).map(async recipient => {
         if (recipient.id === auth.user.id) return;

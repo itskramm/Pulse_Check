@@ -5,6 +5,7 @@
 import { validateLatitude, validateLongitude, validateInteger } from '../utils/validation.js';
 import { successResponse, errorResponse, createdResponse, serverErrorResponse } from '../utils/response.js';
 import { requireAuth } from '../middleware/auth.js';
+import { phoneNumbersMatchSql } from '../utils/phone.js';
 
 /**
  * POST /api/location
@@ -89,7 +90,7 @@ export async function getLocationTracking(request, env, alertId) {
       // Check if requester is the alert owner or a contact
       const isOwner = alert.user_id === auth.user.id;
       const isContact = !isOwner && await env.DB.prepare(
-        'SELECT id FROM contacts WHERE user_id = ? AND phone = ? LIMIT 1'
+        `SELECT id FROM contacts WHERE user_id = ? AND ${phoneNumbersMatchSql('phone', '?')} LIMIT 1`
       ).bind(alert.user_id, auth.user.phone).first();
 
       if (!isOwner && !isContact) {
@@ -123,7 +124,7 @@ export async function getLiveLocation(request, env, userId = null) {
     try {
       const phone = new URL(req.url).searchParams.get('phone');
       const target = phone
-        ? await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(phone).first()
+        ? await env.DB.prepare(`SELECT id FROM users WHERE ${phoneNumbersMatchSql('phone', '?')} LIMIT 1`).bind(phone).first()
         : await env.DB.prepare('SELECT id FROM users WHERE id = ? LIMIT 1').bind(parseInt(userId)).first();
       if (!target) return errorResponse('User not found', 404);
       const targetId = target.id;
@@ -131,7 +132,7 @@ export async function getLiveLocation(request, env, userId = null) {
       // Check if requester is the user or their contact
       const isOwner = targetId === auth.user.id;
       const isContact = !isOwner && await env.DB.prepare(
-        'SELECT id FROM contacts WHERE user_id = ? AND phone = ? LIMIT 1'
+        `SELECT id FROM contacts WHERE user_id = ? AND ${phoneNumbersMatchSql('phone', '?')} LIMIT 1`
       ).bind(targetId, auth.user.phone).first();
 
       if (!isOwner && !isContact) {

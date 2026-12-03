@@ -46,9 +46,9 @@
 | Automatic compilation after SOS | ✅ | Segments merged without re-encoding (fast concat) |
 | Background upload (WorkManager) | ✅ | Retry/backoff |
 | Video gallery UI | ✅ | In-app playback |
-| Auto-send compiled video to contacts | 🟡 | UploadVideoWorker already enforces auto-send; notification stubs and authenticated video links still prevent complete recipient delivery |
+| Auto-send compiled video to contacts | ✅ | WorkManager creates authorized, expiring server share links and sends SMS; Railway attempts recipient FCM/email when configured |
 | Old clip cleanup | 🟡 | Keep-individual-clips setting now controls removal after successful compilation and database save; unrelated old recordings are retained |
-| Post-compilation notifications | 🟡 | `CompilationNotificationSender.kt` has TODO stubs — FCM/email functions log "would send" only |
+| Post-compilation notifications | ✅ | `CompilationNotificationSender.kt` calls the Railway sharing API and sends contact SMS; server FCM/email delivery depends on Railway credentials |
 
 ## 6. Live Location Tracking
 
@@ -87,11 +87,11 @@
 |---|---|---|
 | Firebase Messaging (pulsecheck-2264d) | 🟡 | Railway sends FCM HTTP v1 pushes after the app registers device tokens; add the service-account secret and verify on two devices |
 | Supabase | ✅ | Railway uses Supabase Postgres for accounts/app data, location, and upload jobs; legacy D1 rows were reconciled and verified by ID and source columns |
-| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented; physical-device delivery verification remains |
+| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented and API-tested; production delivery credentials and physical-device verification remain |
 
 ## 11. Known Blockers / Pending
 
-1. **Production delivery credentials** — add Firebase service-account JSON for Railway FCM; set `SMTPFAST_API_KEY` for server email or configure Gmail App Password in the app. Rotate the old FCM server key previously embedded in the APK.
+1. **Production delivery credentials** — Railway currently has neither `FCM_SERVICE_ACCOUNT_JSON` nor `SMTPFAST_API_KEY`. Add the Firebase service-account JSON; set `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` for server email, or configure Gmail App Password in the app. Rotate the old FCM server key previously embedded in the APK.
 2. **Email and push verification** — test SOS/video delivery on two registered devices
 3. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
 
@@ -102,7 +102,7 @@
 
 ## 13. Implementation plan
 
-1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. Add `FCM_SERVICE_ACCOUNT_JSON`; add `SMTPFAST_API_KEY` if video emails should send from Railway. Rotate the legacy FCM server credential that was previously embedded in the APK.
+1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. Add `FCM_SERVICE_ACCOUNT_JSON`; add `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` if video emails should send from Railway. Railway production currently has neither delivery secret. Rotate the legacy FCM server credential that was previously embedded in the APK.
 2. **Legacy data reconciliation.** D1 records were upserted into the private Supabase schema without deleting D1 data. The read-only verifier confirms all 10 tables match by row ID and source columns, including location history. Keep D1 as a rollback copy until the old Worker is retired.
 3. **Verify the Railway app cutover.** Android now defaults to the Railway API; verify registration/login, contacts, alerts, authorized live location, notification history, R2 upload/progress/gallery, and expiring video shares with production accounts.
 4. **Verify delivery on devices.** The API registers device tokens and sends SOS/video FCM through HTTP v1. Add the FCM service-account JSON to Railway. Video email uses Railway SMTPfast when configured or the user's Gmail App Password. Confirm each channel with two registered devices.

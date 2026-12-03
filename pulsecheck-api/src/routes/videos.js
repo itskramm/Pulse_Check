@@ -7,6 +7,7 @@ import { successResponse, errorResponse, createdResponse, notFoundResponse, noCo
 import { requireAuth } from '../middleware/auth.js';
 import { generateAccessToken } from '../utils/crypto.js';
 import { sendFcmToUser } from '../utils/fcm.js';
+import { phoneNumbersMatchSql } from '../utils/phone.js';
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -305,7 +306,7 @@ export async function shareVideo(request, env, videoId) {
           .bind(contactId, auth.user.id).first();
         const accessUrl = `${baseUrl}/api/videos/shared/${accessToken}/file`;
         const recipient = await env.DB.prepare(`SELECT u.id FROM users u JOIN contacts c
-          ON regexp_replace(u.phone, '\\D', '', 'g') = regexp_replace(c.phone, '\\D', '', 'g') WHERE c.id = ?`)
+          ON ${phoneNumbersMatchSql('u.phone', 'c.phone')} WHERE c.id = ?`)
           .bind(contactId).first();
         let pushSent = false;
         let emailSent = false;
@@ -381,7 +382,7 @@ export async function getSharedVideos(request, env, contactId) {
     try {
       const id = parseInt(contactId);
 
-      const recipient = await env.DB.prepare('SELECT id FROM contacts WHERE id = ? AND phone = ?')
+      const recipient = await env.DB.prepare(`SELECT id FROM contacts WHERE id = ? AND ${phoneNumbersMatchSql('phone', '?')}`)
         .bind(id, auth.user.phone).first();
       if (!recipient) return errorResponse('Contact not found', 404);
       const sharedVideos = await env.DB.prepare(`

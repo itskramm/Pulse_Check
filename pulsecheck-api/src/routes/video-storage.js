@@ -1,5 +1,6 @@
 import { requireAuth } from '../middleware/auth.js';
 import { errorResponse, serverErrorResponse } from '../utils/response.js';
+import { phoneNumbersMatchSql } from '../utils/phone.js';
 
 // R2 is private: the Worker checks the session and ownership on every request.
 export async function uploadVideoFile(request, env, videoId) {
@@ -56,7 +57,7 @@ export async function downloadOwnVideoFile(request, env, videoId) {
       if (video.user_id !== auth.user.id) {
         const shared = await bindings.DB.prepare(`SELECT vs.id FROM video_sharing vs
           JOIN contacts c ON c.id = vs.contact_id
-          WHERE vs.video_id = ? AND c.phone = ? AND vs.access_expires_at > ?`)
+          WHERE vs.video_id = ? AND ${phoneNumbersMatchSql('c.phone', '?')} AND vs.access_expires_at > ?`)
           .bind(Number(videoId), auth.user.phone, Date.now()).first();
         if (!shared) return errorResponse('Video not found', 404);
       }
@@ -107,7 +108,7 @@ export async function getReceivedVideos(request, env) {
     const videos = await bindings.DB.prepare(`SELECT DISTINCT v.id, v.file_name, v.duration_ms,
       v.file_size_bytes, v.recorded_at, v.notes FROM videos v
       JOIN video_sharing vs ON vs.video_id = v.id JOIN contacts c ON c.id = vs.contact_id
-      WHERE c.phone = ? AND vs.access_expires_at > ? AND v.uploaded_to_cloud = 1
+      WHERE ${phoneNumbersMatchSql('c.phone', '?')} AND vs.access_expires_at > ? AND v.uploaded_to_cloud = 1
       ORDER BY v.recorded_at DESC LIMIT 100`).bind(auth.user.phone, Date.now()).all();
     return Response.json({ success: true, data: { videos: videos.results } });
   });
