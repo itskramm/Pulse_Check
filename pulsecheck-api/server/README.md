@@ -25,6 +25,13 @@ The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is ser
    Railway for FCM HTTP v1. Set `SMTPFAST_API_KEY` and a provider-verified
    `SMTP_FROM_EMAIL` for server-side video email; otherwise the Android client can
    use its configured Gmail App Password. Keep secrets in Railway variables.
+   Optional scripted SOS calls use Twilio. Configure `TWILIO_ACCOUNT_SID`,
+   `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, and `TWILIO_CALLER_ID` in Railway.
+   Calls go to the account's saved emergency contacts in parallel with handset
+   calls and use the same spoken SOS script. The caller ID must be a Twilio number
+   or verified outgoing caller ID. Philippines caller ID delivery from a registered
+   +63 number is best effort; Twilio cannot call emergency-service numbers. Mobile
+   calls are usage billed, so check current pricing before enabling this path.
 4. The legacy D1 rows have been reconciled into `pulsecheck` and verified with
    `python3 pulsecheck-api/server/migrate-d1.py --verify`. D1 remains intact as a
    rollback copy. For later backfills, pause writes to the old Worker, verify first,

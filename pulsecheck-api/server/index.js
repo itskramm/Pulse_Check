@@ -26,7 +26,11 @@ const env = { DB: database(pool), EMERGENCY_VIDEOS: storage(process.env),
   PUBLIC_API_URL: process.env.PUBLIC_API_URL,
   FCM_SERVICE_ACCOUNT_JSON: process.env.FCM_SERVICE_ACCOUNT_JSON,
   SMTPFAST_API_KEY: process.env.SMTPFAST_API_KEY,
-  SMTP_FROM_EMAIL: process.env.SMTP_FROM_EMAIL };
+  SMTP_FROM_EMAIL: process.env.SMTP_FROM_EMAIL,
+  TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID,
+  TWILIO_API_KEY_SID: process.env.TWILIO_API_KEY_SID,
+  TWILIO_API_KEY_SECRET: process.env.TWILIO_API_KEY_SECRET,
+  TWILIO_CALLER_ID: process.env.TWILIO_CALLER_ID };
 const server = createServer(async (incoming, outgoing) => {
   try {
     if (incoming.url === '/health') {

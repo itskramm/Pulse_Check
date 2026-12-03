@@ -7,6 +7,7 @@ import { successResponse, errorResponse, createdResponse, notFoundResponse, noCo
 import { requireAuth } from '../middleware/auth.js';
 import { sendFcmToUser } from '../utils/fcm.js';
 import { phoneNumbersMatchSql } from '../utils/phone.js';
+import { normalizePhoneNumber, placeEmergencyCall } from '../utils/twilio.js';
 
 /**
  * POST /api/alerts
@@ -86,11 +87,30 @@ export async function createAlert(request, env) {
         }
       }));
 
+      const savedContacts = await env.DB.prepare(
+        'SELECT DISTINCT phone FROM contacts WHERE user_id = ? AND phone <> ?'
+      ).bind(auth.user.id, '').all();
+      const callNumbers = [...new Set((savedContacts.results || [])
+        .map(contact => normalizePhoneNumber(contact.phone)).filter(Boolean))];
+      const voiceCalls = await Promise.all(callNumbers.map(async phone => {
+        try {
+          return await placeEmergencyCall(env, {
+            to: phone,
+            senderName: auth.user.full_name,
+            location
+          });
+        } catch (callError) {
+          console.error('SOS voice call failed:', callError.message);
+          return { sent: false, reason: 'delivery_failed' };
+        }
+      }));
+
       return createdResponse({
         id: alertId,
         trigger_type,
         timestamp: now,
-        status: 'sent'
+        status: 'sent',
+        voice_calls_requested: voiceCalls.filter(call => call.sent).length
       }, 'Alert created successfully');
     } catch (error) {
       return serverErrorResponse('Failed to create alert', error);

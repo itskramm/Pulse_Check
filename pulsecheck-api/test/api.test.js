@@ -14,7 +14,7 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
     .export({ type: 'pkcs8', format: 'pem' });
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input);
-    const body = url === 'https://oauth2.googleapis.com/token'
+    const body = url === 'https://oauth2.googleapis.com/token' || url.includes('api.twilio.com/')
       ? Object.fromEntries(new URLSearchParams(options.body))
       : options.body ? JSON.parse(options.body) : {};
     deliveryRequests.push({ url, body });
@@ -22,6 +22,7 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
       return Response.json({ access_token: 'test-access-token', expires_in: 3600 });
     }
     if (url.startsWith('https://fcm.googleapis.com/')) return Response.json({ name: 'test-message' });
+    if (url.includes('api.twilio.com/')) return Response.json({ sid: 'CA-test-call' });
     if (url === 'https://api.smtpfa.st/v1/send') return Response.json({ id: 'test-email' });
     throw new Error(`Unexpected outbound request: ${url}`);
   };
@@ -35,6 +36,8 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
         token_uri: 'https://oauth2.googleapis.com/token', private_key: privateKey
       }),
       SMTPFAST_API_KEY: 'test-smtpfast-key', PUBLIC_API_URL: 'https://api.pulsecheck.test',
+      TWILIO_ACCOUNT_SID: 'AC-test', TWILIO_API_KEY_SID: 'SK-test',
+      TWILIO_API_KEY_SECRET: 'test-secret', TWILIO_CALLER_ID: '+15005550006',
       EMERGENCY_VIDEOS: {
       async put(key, body) { objects.set(key, await new Response(body).arrayBuffer()); },
       async get(key) { const value = objects.get(key); return value && { body: value, size: value.byteLength }; },
@@ -103,6 +106,10 @@ test('Postgres schema, concurrent registrations, gallery authorization and progr
       trigger_type: 'test', contacts_sent: stranger.user.phone, location: 'test location'
     }, owner.session.token);
     assert.equal(alertResponse.status, 201);
+    assert.equal((await alertResponse.clone().json()).data.voice_calls_requested, 1);
+    const voiceCall = deliveryRequests.find(({ url }) => url.includes('api.twilio.com/'));
+    assert.equal(voiceCall.body.To, '+639123450001');
+    assert.match(voiceCall.body.Twiml, /automated emergency alert from Test 0/);
     assert.ok(deliveryRequests.some(({ url, body }) => url.startsWith('https://fcm.googleapis.com/') &&
       body.message?.data?.type === 'SOS_ALERT'));
     const alertId = (await alertResponse.json()).data.id;

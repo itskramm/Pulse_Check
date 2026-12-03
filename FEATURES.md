@@ -35,8 +35,8 @@
 | Auto-dial contacts on SOS | ✅ | Sequential, via `ACTION_CALL` from the user's phone |
 | Robot (TTS) voice message | ✅ | Name + location spoken when contact answers; 2s connect delay; retry logic |
 | Call-state management | ✅ | OFFHOOK detection, 60s timeout, resource cleanup (6 blocker fixes) |
-| Simultaneous multi-number calls | ❌ | Not possible from a single phone (Android telephony = 1 call at a time). Requires a cloud calling service (e.g., Twilio) — pending decision |
-| No-load calling | ❌ | Requires server-side bot caller — pending decision + budget |
+| Simultaneous handset + server calls | 🟡 | Railway can request parallel Twilio calls to saved contacts using the handset's spoken script; disabled until Twilio credentials and a verified caller ID are configured |
+| Twilio call eligibility | 🟡 | Uses authenticated contacts only, normalizes PH local numbers, escapes spoken text, and skips invalid/emergency service numbers; delivery depends on Twilio/carrier availability |
 
 ## 5. Video Evidence
 
@@ -93,7 +93,7 @@
 
 1. **Production email credential** — Railway now has `FCM_SERVICE_ACCOUNT_JSON`; `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` are still absent. Configure them for backend video email, or configure Gmail App Password in the app. Rotate the legacy FCM server key previously embedded in the old APK/project if you still control it.
 2. **Email and push verification** — test SOS/video delivery on two registered devices
-3. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
+3. **Twilio voice credentials** — set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, and `TWILIO_CALLER_ID` in Railway production, then test calls to verified contacts. Calls are usage billed; Philippines caller ID delivery is best effort.
 
 ## 12. Build
 
@@ -107,7 +107,7 @@
 3. **Verify the Railway app cutover.** Android now defaults to the Railway API; verify registration/login, contacts, alerts, authorized live location, notification history, R2 upload/progress/gallery, and expiring video shares with production accounts.
 4. **Verify delivery on devices.** Install the rebuilt Android app so it registers tokens with the new Firebase project. The API sends SOS/video FCM through HTTP v1 using the Railway service account. Add SMTPfast credentials for server-side email or configure the user's Gmail App Password. Confirm each channel with two registered devices.
 5. **Validate retention and reliability.** Exercise interrupted uploads, retry/backoff, stale-job recovery, upload idempotency and receiver authorization on physical devices with Wi-Fi and cellular connectivity.
-6. **Decide whether cloud voice calling is needed.** Current calls are sequential through Android telephony. If simultaneous server-originated calls are still required, choose a provider, caller ID, regions, expected volume and budget before implementation.
+6. **Enable cloud voice calling if needed.** Current Android calls remain sequential; optional Twilio calls can run in parallel from Railway once the caller ID and API credentials are configured.
 
 ## 14. Revised backend decision (December 3, 2026)
 
