@@ -455,24 +455,39 @@ class HomeViewModel(
 
             // Job 1: SMS
             viewModelScope.launch(Dispatchers.IO) {
-                var sent = 0
+                var queued = 0
+                var failed = 0
+                var attempted = 0
                 contacts.forEach { contact ->
                     if (contact.getNumber().isNotBlank()) {
+                        attempted++
                         try {
                             sendSms(context, formatPhoneNumber(contact.getNumber()), message)
-                            sent++
+                            queued++
                         } catch (e: Exception) {
+                            failed++
                             Log.e("SOS_SMS", "SMS failed for ${contact.getName()}", e)
                         }
                     }
                 }
-                Log.d("SOS_SMS", "SMS sent to $sent contacts")
+                Log.d("SOS_SMS", "SMS queued for $queued of $attempted contacts; $failed failed")
+                val status = when {
+                    attempted == 0 -> "No phone numbers are saved for emergency contacts."
+                    queued == 0 -> "SMS could not be queued. Check SMS permission, SIM, and carrier service."
+                    failed > 0 -> "SMS queued for $queued contact(s); $failed failed."
+                    else -> "SMS queued for $queued contact(s). Carrier delivery is not confirmed."
+                }
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, status, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
 
             // Job 2: Email
             viewModelScope.launch(Dispatchers.IO) {
-                contacts.filter { it.getEmail().isNotBlank() }.forEach { contact ->
-                    val sent = SmtpFastEmailSender.sendSosEmail(
+                val emailContacts = contacts.filter { it.getEmail().isNotBlank() }
+                var sentCount = 0
+                emailContacts.forEach { contact ->
+                    val smtpSent = SmtpFastEmailSender.sendSosEmail(
                         toEmail = contact.getEmail(),
                         toName = contact.getName(),
                         senderName = userName,
@@ -481,8 +496,30 @@ class HomeViewModel(
                         timestamp = timestamp,
                         triggerReason = reason
                     )
-                    if (!sent) {
-                        sendEmailsSuspend(context, contacts, locText, mapsLink, timestamp, reason)
+                    val gmailSent = if (smtpSent) false else SosEmailSender.sendCustomEmail(
+                        context,
+                        contact.getEmail(),
+                        userName,
+                        "SOS ALERT - $userName needs help!",
+                        "<p>${userName.emailHtmlEscape()} needs immediate help.</p>" +
+                            "<p>Time: ${timestamp.emailHtmlEscape()}<br>Location: ${locText.emailHtmlEscape()}</p>" +
+                            "<p><a href=\"${mapsLink.emailHtmlEscape()}\">View location on map</a></p>" +
+                            "<p>Reason: ${reason.emailHtmlEscape()}</p>"
+                    )
+                    if (smtpSent || gmailSent) {
+                        sentCount++
+                    } else {
+                        Log.w("SOS_EMAIL", "Email was not sent to ${contact.getEmail()}; check sender credentials and network")
+                    }
+                }
+                Log.d("SOS_EMAIL", "Email accepted for $sentCount of ${emailContacts.size} contacts")
+                if (emailContacts.isNotEmpty() && sentCount == 0) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Email failed. Set up a Gmail App Password in Settings and check your connection.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -555,49 +592,29 @@ class HomeViewModel(
         }
     }
 
-    private suspend fun sendEmailsSuspend(
-        context: Context,
-        contacts: List<contact>,
-        locationText: String,
-        mapsLink: String,
-        timestamp: String,
-        reason: String
-    ) {
-        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-            SosEmailSender.sendSosEmails(
-                ctx = context,
-                recipientEmails = contacts.filter { it.getEmail().isNotBlank() }.map { it.getEmail() },
-                senderName = sessionManager.getUserName(),
-                locationText = locationText,
-                mapsLink = mapsLink,
-                timestamp = timestamp,
-                triggerReason = reason,
-                callback = object : SosEmailSender.EmailCallback {
-                    override fun onSuccess(sentCount: Int) {
-                        if (cont.isActive) cont.resume(Unit) {}
-                    }
-                    override fun onFailure(error: String) {
-                        Log.w("SOS_EMAIL", error)
-                        if (cont.isActive) cont.resume(Unit) {}
-                    }
-                }
-            )
-        }
-    }
-
     private fun sendSms(context: Context, phone: String, message: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             throw SecurityException("SMS permission not granted")
         }
-        SmsManager.getDefault().sendTextMessage(phone, null, message, null, null)
+        val smsManager = SmsManager.getDefault()
+        smsManager.sendMultipartTextMessage(phone, null, smsManager.divideMessage(message), null, null)
     }
 
     private fun formatPhoneNumber(phone: String): String {
-        val normalized = phone.trim().replace(" ", "").replace("-", "")
-        return if (normalized.startsWith("09")) "+63${normalized.substring(1)}" else normalized
+        val normalized = phone.trim().filter { it.isDigit() || it == '+' }
+        val digits = normalized.filter(Char::isDigit)
+        return when {
+            digits.startsWith("09") && digits.length == 11 -> "+63${digits.substring(1)}"
+            !normalized.startsWith("+") && digits.startsWith("639") && digits.length == 12 -> "+$digits"
+            normalized.startsWith("+") -> "+$digits"
+            else -> normalized
+        }
     }
+
+    private fun String.emailHtmlEscape(): String = replace("&", "&amp;")
+        .replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
     private fun locationText(location: Location?): String =
         location?.let { "${it.latitude},${it.longitude}" } ?: "Unknown"
