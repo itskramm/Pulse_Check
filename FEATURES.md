@@ -85,13 +85,13 @@
 
 | Service | Status | Notes |
 |---|---|---|
-| Firebase Messaging (pulsecheck-2264d) | 🟡 | Railway sends FCM HTTP v1 pushes after the app registers device tokens; add the service-account secret and verify on two devices |
+| Firebase Messaging (pulsecheck-prod-2026-12-03) | 🟡 | Android app re-registered and rebuilt; dedicated FCM sender key is in Railway; install the new APK to register tokens and verify on two devices |
 | Supabase | ✅ | Railway uses Supabase Postgres for accounts/app data, location, and upload jobs; legacy D1 rows were reconciled and verified by ID and source columns |
-| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented and API-tested; production delivery credentials and physical-device verification remain |
+| Railway + Supabase + R2 | 🟡 | API health passes; Android targets Railway; R2 uploads and expiring authorized share links are implemented and API-tested; server email credentials and physical-device verification remain |
 
 ## 11. Known Blockers / Pending
 
-1. **Production delivery credentials** — Railway currently has neither `FCM_SERVICE_ACCOUNT_JSON` nor `SMTPFAST_API_KEY`. Add the Firebase service-account JSON; set `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` for server email, or configure Gmail App Password in the app. Rotate the old FCM server key previously embedded in the APK.
+1. **Production email credential** — Railway now has `FCM_SERVICE_ACCOUNT_JSON`; `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` are still absent. Configure them for backend video email, or configure Gmail App Password in the app. Rotate the legacy FCM server key previously embedded in the old APK/project if you still control it.
 2. **Email and push verification** — test SOS/video delivery on two registered devices
 3. **Cloud-calling decision** — choose a provider and budget if server-originated calls are still required
 
@@ -102,10 +102,10 @@
 
 ## 13. Implementation plan
 
-1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. Add `FCM_SERVICE_ACCOUNT_JSON`; add `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` if video emails should send from Railway. Railway production currently has neither delivery secret. Rotate the legacy FCM server credential that was previously embedded in the APK.
+1. **Complete service credentials and database access.** Keep the pooler and R2 variables in Railway. The new Firebase FCM sender credential is configured. Add `SMTPFAST_API_KEY` and a provider-verified `SMTP_FROM_EMAIL` if video emails should send from Railway. Rotate the legacy FCM server credential from the old project if you still control it.
 2. **Legacy data reconciliation.** D1 records were upserted into the private Supabase schema without deleting D1 data. The read-only verifier confirms all 10 tables match by row ID and source columns, including location history. Keep D1 as a rollback copy until the old Worker is retired.
 3. **Verify the Railway app cutover.** Android now defaults to the Railway API; verify registration/login, contacts, alerts, authorized live location, notification history, R2 upload/progress/gallery, and expiring video shares with production accounts.
-4. **Verify delivery on devices.** The API registers device tokens and sends SOS/video FCM through HTTP v1. Add the FCM service-account JSON to Railway. Video email uses Railway SMTPfast when configured or the user's Gmail App Password. Confirm each channel with two registered devices.
+4. **Verify delivery on devices.** Install the rebuilt Android app so it registers tokens with the new Firebase project. The API sends SOS/video FCM through HTTP v1 using the Railway service account. Add SMTPfast credentials for server-side email or configure the user's Gmail App Password. Confirm each channel with two registered devices.
 5. **Validate retention and reliability.** Exercise interrupted uploads, retry/backoff, stale-job recovery, upload idempotency and receiver authorization on physical devices with Wi-Fi and cellular connectivity.
 6. **Decide whether cloud voice calling is needed.** Current calls are sequential through Android telephony. If simultaneous server-originated calls are still required, choose a provider, caller ID, regions, expected volume and budget before implementation.
 

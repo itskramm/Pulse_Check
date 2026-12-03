@@ -20,11 +20,11 @@ The linked Supabase project is `yfpmsaqxxfrqchkduhta`. The Railway target is ser
 3. Issue R2 S3 credentials restricted to Object Read & Write for the existing bucket.
    Wrangler OAuth credentials are not S3 access keys. Set secrets using Railway's
    dashboard or `railway variable set NAME --stdin --skip-deploys`.
-   Set `PUBLIC_API_URL` to the Railway public domain. For server push delivery, set
-   `FCM_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON (FCM HTTP v1;
-   never put this credential in the APK). Set `SMTPFAST_API_KEY` if server-side video
-   emails should be used; otherwise the Android client can use its configured Gmail
-   App Password. Keep these secrets in Railway variables.
+   Set `PUBLIC_API_URL` to the Railway public domain. `FCM_SERVICE_ACCOUNT_JSON` is
+   configured for Firebase project `pulsecheck-prod-2026-12-03` and is used only by
+   Railway for FCM HTTP v1. Set `SMTPFAST_API_KEY` and a provider-verified
+   `SMTP_FROM_EMAIL` for server-side video email; otherwise the Android client can
+   use its configured Gmail App Password. Keep secrets in Railway variables.
 4. The legacy D1 rows have been reconciled into `pulsecheck` and verified with
    `python3 pulsecheck-api/server/migrate-d1.py --verify`. D1 remains intact as a
    rollback copy. For later backfills, pause writes to the old Worker, verify first,
@@ -53,9 +53,10 @@ with 409. A ten-minute stale-upload lease permits recovery after a server crash.
 against ownership or an unexpired share on every request; R2 stays private.
 
 Tests use embedded Postgres and fake object storage, never production accounts.
-Production health and the legacy row reconciliation are verified. FCM still needs a
-Firebase service-account secret in Railway, and SOS/video delivery needs two-device
-testing. Cloud gallery currently loads the latest 100 items.
+Production health and the legacy row reconciliation are verified. The FCM service
+account is configured in Railway; install the rebuilt Android app and verify SOS/video
+delivery on two devices. Server email still needs SMTPfast credentials. Cloud gallery
+currently loads the latest 100 items.
 
 References: [Railway CLI deployment](https://docs.railway.com/cli/deploying),
 [Supabase connections and custom-role pooler usernames](https://supabase.com/docs/guides/database/connecting-to-postgres),

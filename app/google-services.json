@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "209271398987",
-    "project_id": "pulsecheck-2264d",
-    "storage_bucket": "pulsecheck-2264d.firebasestorage.app"
+    "project_number": "400403338145",
+    "project_id": "pulsecheck-prod-2026-12-03",
+    "storage_bucket": "pulsecheck-prod-2026-12-03.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:209271398987:android:ec3c987af45ba2243de3ce",
+        "mobilesdk_app_id": "1:400403338145:android:fbb89655bcf4221f1171e0",
         "android_client_info": {
           "package_name": "com.example.pulsecheck"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDrNMlmu8KAoHiZPi-rqjoCygjHVhqoVxA"
+          "current_key": "AIzaSyDssfml5lBeM1z42vIB5jOBOD9xlxMpfNo"
         }
       ],
       "services": {
